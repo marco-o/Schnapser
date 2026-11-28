@@ -15,6 +15,9 @@ device's key in X-User-Key):
          SQLite file, at most MAX_DATABASE_UPLOAD bytes) replace the whole
          database; the old one goes to backups/ -> {users, pairs, sets}
          (400: not a database of this site; 403: not the admin)
+  GET    /api/admin/users                   (admin) [{username, created}]
+  POST   /api/admin/users/{name}/password   (admin) a new random password for
+         that account, its devices logged out -> {username, password}
   GET    /api/ratings                       the rated pairs, best first
   GET    /api/bots                          the bot catalog
   GET    /api/tables                        the lobby's tables
@@ -36,19 +39,14 @@ forget it.
 
 WebSocket /ws/tables/{id}?token=...: the table's snapshot (table.snapshot)
 on connect and after every change, as seen by that token (no token: a
-spectator).
-
-GET /api/site says which app this is ({"watch": false}).
-
-The watch app (create_watch_app, settings.watch_port, default 8001) shares
-the lobby but is read-only: GET /api/site ({"watch": true}), GET
-/api/tables, GET /api/ratings and the WebSocket, which shows every hand to
-everyone.
+spectator). With ?admin=<the admin's device key> instead it is a read-only
+view with every hand shown (a key that is not the admin's gets the plain
+spectator view).
 
 Everything else serves the built client (client/dist), with index.html for
 the client's own routes.
 
-  python -m schnaps_web.app        # both ports (serve)
+  python -m schnaps_web.app        # serve
 """
 
 import asyncio
@@ -175,10 +173,6 @@ def create_app(
       return user, user
     return body_field(body, "player"), None
 
-  @app.get("/api/site")
-  async def site():
-    return {"watch": False}
-
   limit = RateLimit(settings.login_rate)
 
   async def account_call(request: fastapi.Request, fn, body: Any):
@@ -253,6 +247,19 @@ def create_app(
     print(f"Database replaced by the admin; the old one is in {counts['backup']}",
           flush=True)
     return {k: counts[k] for k in ("users", "pairs", "sets")}
+
+  @app.get("/api/admin/users")
+  async def list_users(x_user_key: Optional[str] = fastapi.Header(None)):
+    admin_of(x_user_key)
+    return db.users()
+
+  @app.post("/api/admin/users/{username}/password")
+  async def reset_password(
+      username: str, x_user_key: Optional[str] = fastapi.Header(None)
+  ):
+    admin_of(x_user_key)
+    name, password = await asyncio.to_thread(guarded, db.reset_password, username)
+    return {"username": name, "password": password}
 
   _add_ratings(app, db)
 
@@ -353,32 +360,7 @@ def create_app(
     guarded(table_of(table_id).close, x_seat_token)
     return {"ok": True}
 
-  _add_socket(app, lobby, reveal=False)
-  _add_client(app, settings)
-  return app
-
-
-def create_watch_app(
-    lobby: lobby_lib.Lobby, settings: config_lib.Settings
-) -> fastapi.FastAPI:
-  """The all-cards watch app (settings.watch_port): read-only, every hand.
-
-  It serves the same client and lobby list, and each table's WebSocket
-  with every hand shown; it has no route that changes anything.
-  """
-  app = fastapi.FastAPI(title="Schnaps (watch)")
-  app.state.lobby = lobby
-
-  @app.get("/api/site")
-  async def site():
-    return {"watch": True}
-
-  @app.get("/api/tables")
-  async def list_tables():
-    return lobby.summaries()
-
-  _add_ratings(app, lobby.db)
-  _add_socket(app, lobby, reveal=True)
+  _add_socket(app, lobby)
   _add_client(app, settings)
   return app
 
@@ -391,8 +373,9 @@ def _add_ratings(app: fastapi.FastAPI, db: db_lib.Db) -> None:
     return db.standings()
 
 
-def _add_socket(app: fastapi.FastAPI, lobby: lobby_lib.Lobby, reveal: bool) -> None:
-  """WebSocket /ws/tables/{id}: the table's snapshots (`reveal`: all hands)."""
+def _add_socket(app: fastapi.FastAPI, lobby: lobby_lib.Lobby) -> None:
+  """WebSocket /ws/tables/{id}: the table's snapshots, as the seat token
+  sees them, or every hand for the admin (?admin=<device key>)."""
 
   @app.websocket("/ws/tables/{table_id}")
   async def watch(websocket: fastapi.WebSocket, table_id: str):
@@ -402,6 +385,8 @@ def _add_socket(app: fastapi.FastAPI, lobby: lobby_lib.Lobby, reveal: bool) -> N
       await websocket.close(code=4404)
       return
     await websocket.accept()
+    admin_key = websocket.query_params.get("admin")
+    reveal = bool(admin_key) and lobby.db.is_admin(lobby.db.user_of_key(admin_key))
     token = None if reveal else (websocket.query_params.get("token") or None)
     listener = table_lib.Listener(token, websocket.send_json, reveal)
     await table.attach(listener)
@@ -440,8 +425,7 @@ def _add_client(app: fastapi.FastAPI, settings: config_lib.Settings) -> None:
 
 
 def serve(settings: Optional[config_lib.Settings] = None) -> None:
-  """Runs the site on settings.port and, unless 0, the watch app on
-  settings.watch_port, in one process sharing one lobby."""
+  """Runs the site on settings.port."""
   import asyncio  # pylint: disable=g-import-not-at-top
   import uvicorn  # pylint: disable=g-import-not-at-top
 
@@ -452,18 +436,7 @@ def serve(settings: Optional[config_lib.Settings] = None) -> None:
           main, host=settings.host, port=settings.port, log_level="warning"
       ))
   ]
-  if settings.watch_port:
-    watch = create_watch_app(main.state.lobby, settings)
-    servers.append(uvicorn.Server(uvicorn.Config(
-        watch, host=settings.host, port=settings.watch_port,
-        log_level="warning",
-    )))
-  print(
-      f"Schnaps: http://{settings.host}:{settings.port}"
-      + (f", all-cards watch on port {settings.watch_port}"
-         if settings.watch_port else ""),
-      flush=True,
-  )
+  print(f"Schnaps: http://{settings.host}:{settings.port}", flush=True)
 
   async def run():
     await asyncio.gather(*(s.serve() for s in servers))

@@ -39,11 +39,14 @@ export function TablePage({
 }: {
   readonly tableId: string;
   readonly go: (path: string) => void;
-  /** The all-cards watch port: read-only, no seat token. */
+  /** The admin's all-cards view (/watch/<id>): read-only, no seat token. */
   readonly watch: boolean;
 }): JSX.Element {
   const [token, setLocalToken] = useState(watch ? null : tokenOf(tableId));
-  const {snapshot, connection} = useTable(tableId, token);
+  // The server shows every hand only for the admin's key; anyone else
+  // opening /watch/<id> gets the plain spectator view.
+  const adminKey = watch ? (player()?.key ?? null) : null;
+  const {snapshot, connection} = useTable(tableId, token, adminKey);
   const [error, setError] = useState('');
   // The table's language; the lobby's choice until the first snapshot.
   const lang = snapshot?.lang ?? storedLang();
@@ -126,7 +129,7 @@ export function TablePage({
           </button>
           <h1>{snapshot.name}</h1>
           <span className="site-badge">{phaseLabel(lang, snapshot.phase)}</span>
-          {watch && <span className="site-badge">{tr('watchingBadge')}</span>}
+          {snapshot.reveal && <span className="site-badge">{tr('watchingBadge')}</span>}
           {connection !== 'live' && (
             <span className="site-badge site-badge--warn">{tr('reconnecting')}</span>
           )}
@@ -289,7 +292,7 @@ function Seats({
 }): JSX.Element {
   const lang = useLang();
   const tr = useT();
-  // On the watch port nobody may sit.
+  // The all-cards view is read-only: nobody sits from it.
   const seated = watch || snapshot.you !== null;
   return (
     <section className="site-card" aria-label={tr('seats')}>

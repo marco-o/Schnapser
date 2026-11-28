@@ -93,7 +93,8 @@ After a throw:
 - then all hands are shown for the usual pause, as at the end of a deal,
   and the next deal starts.
 
-The watch app (port 8001) shows the same events.
+The admin's all-cards view shows the same events. (It replaced the old
+watch app on port 8001.)
 
 ## 4. Bots
 
@@ -182,7 +183,7 @@ The watch app (port 8001) shows the same events.
   trick before the declarer's side makes it.
 - A throw ends the deal at once. The state stays as it was at the throw,
   so every hand shows face up to everyone (all four seats, spectators and
-  the watch port) for the usual deal pause.
+  the admin's view) for the usual deal pause.
 - **Bots:** before each bot move in the card play the table asks the
   solver whether the bot's pair can claim (a null-window search, capped at
   `table.BOT_CLAIM_BUDGET` = 50,000 nodes); if so the bot claims. Bots never
@@ -269,7 +270,7 @@ The user decided: **remove Allmine, keep Resign, and add Show**.
 **Show.**
 - During the card play, any seated player may lay their hand open to the
   **two opponents only**: not to the partner, not to spectators. The
-  all-cards watch port still sees everything.
+  admin's all-cards view still sees everything.
 - Play goes on. The hand stays open to the opponents for the rest of the
   deal, as it is played down. Once per seat and deal; it can't be undone,
   so it asks to confirm.

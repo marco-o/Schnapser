@@ -50,11 +50,10 @@ def test_unknown_language_refused(client):
   assert client.get("/api/tables").json() == []
 
 
-def test_watch_app_shows_the_language(client):
+def test_the_admin_view_shows_the_language(client):
   tid = _create(client, lang="de").json()["id"]
-  watch = app_lib.create_watch_app(client.app.state.lobby, FAST)
-  with testclient.TestClient(watch) as w:
-    assert w.get("/api/tables").json()[0]["lang"] == "de"
-    with w.websocket_connect(f"/ws/tables/{tid}") as ws:
-      snap = ws.receive_json()
-      assert snap["lang"] == "de" and snap["reveal"]
+  client.app.state.lobby.db.set_admin_password("admin-secret")
+  key = client.post("/api/login", json={"username": "admin", "password": "admin-secret"}).json()["key"]
+  with client.websocket_connect(f"/ws/tables/{tid}?admin={key}") as ws:
+    snap = ws.receive_json()
+    assert snap["lang"] == "de" and snap["reveal"]

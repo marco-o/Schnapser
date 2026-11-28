@@ -129,7 +129,7 @@ export interface TableSnapshot {
   readonly dealer: number | null;
   readonly toMove: number | null;
   readonly frame: TableFrame | null;
-  /** Every hand is shown: the all-cards watch port. */
+  /** Every hand is shown: the admin's all-cards view. */
   readonly reveal?: boolean;
   readonly lastResult: {
     readonly deal: DealResult;
@@ -281,8 +281,6 @@ const sitter = (who: Sitter) =>
     : {body: {player: who.nickname}, key: null};
 
 export const api = {
-  /** Which app serves the page: the watch port is read-only, all cards shown. */
-  site: () => call<{watch: boolean}>('GET', '/api/site'),
   tables: () => call<TableSummary[]>('GET', '/api/tables'),
   ratings: () => call<PairStanding[]>('GET', '/api/ratings'),
   register: (username: string, password: string) =>
@@ -294,6 +292,18 @@ export const api = {
   logout: (key: string) => call('POST', '/api/logout', {}, null, key),
   downloadDatabase,
   uploadDatabase,
+  /** The admin: every account, by name. */
+  users: (key: string) =>
+    call<Array<{username: string; created: string}>>('GET', '/api/admin/users', undefined, null, key),
+  /** The admin: a new random password for an account (its devices are logged out). */
+  resetPassword: (key: string, username: string) =>
+    call<{username: string; password: string}>(
+      'POST',
+      `/api/admin/users/${encodeURIComponent(username)}/password`,
+      {},
+      null,
+      key,
+    ),
   create: (name: string, who: Sitter, seat: number, lang: Lang) => {
     const s = sitter(who);
     return call<{id: string; token: string}>(

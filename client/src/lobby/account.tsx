@@ -7,7 +7,8 @@
 // - A guest: the nickname box, as before accounts existed (unrated).
 // Log in or register opens a small username + password form; a login
 // remembers the account on this device (net/accounts.ts).
-// - The account "admin" also gets Download / Upload database buttons.
+// - The account "admin" also gets Download / Upload database buttons and
+//   Reset password (a new random password for an account, shown once).
 
 import {type JSX, useRef, useState} from 'react';
 
@@ -45,6 +46,25 @@ export function AccountCard({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
+  // The admin's password reset: the accounts (null: closed) and the pick.
+  const [users, setUsers] = useState<string[] | null>(null);
+  const [target, setTarget] = useState('');
+
+  const openReset = (a: Account) =>
+    run(async () => {
+      const list = (await api.users(a.key)).map(u => u.username).filter(u => !isAdmin(u));
+      setUsers(list);
+      setTarget(list[0] ?? '');
+    });
+
+  const reset = (a: Account) => {
+    if (!target || !window.confirm(tr('adminResetConfirm', {name: target}))) return;
+    run(async () => {
+      const r = await api.resetPassword(a.key, target);
+      setUsers(null);
+      window.prompt(tr('adminNewPassword', {name: r.username}), r.password);
+    });
+  };
 
   const download = (a: Account) =>
     run(async () => {
@@ -170,6 +190,32 @@ export function AccountCard({
               hidden
               onChange={e => upload(who, e.target.files?.[0])}
             />
+            <button type="button" className="button button--small" onClick={() => openReset(who)}>
+              {tr('adminResetPassword')}
+            </button>
+          </div>
+        )}
+        {isAdmin(who.username) && users !== null && (
+          <div className="site-row">
+            {users.length === 0 ? (
+              <span className="site-muted">{tr('adminNoUsers')}</span>
+            ) : (
+              <>
+                <select value={target} onChange={e => setTarget(e.target.value)}>
+                  {users.map(u => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="button button--small" onClick={() => reset(who)}>
+                  {tr('adminReset')}
+                </button>
+              </>
+            )}
+            <button type="button" className="button button--small" onClick={() => setUsers(null)}>
+              {tr('cancel')}
+            </button>
           </div>
         )}
       </section>

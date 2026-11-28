@@ -1,4 +1,5 @@
-// The Schnaps site's client: the lobby at /, a table at /table/<id>.
+// The Schnaps site's client: the lobby at /, a table at /table/<id>, and
+// the admin's all-cards view of a table at /watch/<id>.
 
 import {type JSX, StrictMode, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -8,19 +9,10 @@ import './gui/styles/base.css';
 import './site.css';
 
 import {Lobby} from './lobby/lobby.tsx';
-import {api} from './net/api.ts';
 import {TablePage} from './table/table_page.tsx';
 
 function App(): JSX.Element {
   const [path, setPath] = useState(location.pathname);
-  // The all-cards watch port (server: create_watch_app) is read-only.
-  const [watch, setWatch] = useState<boolean | null>(null);
-  useEffect(() => {
-    api
-      .site()
-      .then(s => setWatch(s.watch))
-      .catch(() => setWatch(false));
-  }, []);
   useEffect(() => {
     const onPop = () => setPath(location.pathname);
     window.addEventListener('popstate', onPop);
@@ -30,12 +22,14 @@ function App(): JSX.Element {
     history.pushState(null, '', to);
     setPath(to);
   };
-  if (watch === null) return <main className="site-page" />;
-  const match = /^\/table\/([\w-]+)$/.exec(path);
-  if (match?.[1]) {
-    return <TablePage key={match[1]} tableId={match[1]} go={go} watch={watch} />;
+  const match = /^\/(table|watch)\/([\w-]+)$/.exec(path);
+  if (match?.[2]) {
+    const watch = match[1] === 'watch';
+    return (
+      <TablePage key={`${match[1]}/${match[2]}`} tableId={match[2]} go={go} watch={watch} />
+    );
   }
-  return <Lobby go={go} watch={watch} />;
+  return <Lobby go={go} />;
 }
 
 createRoot(document.getElementById('root')!).render(

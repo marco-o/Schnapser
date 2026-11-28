@@ -296,7 +296,7 @@ def present(
   Args:
     state: the deal.
     viewer: the viewing game seat, or None for a spectator (no hand).
-    reveal: schnaps-web: show every hand (the all-cards watch port).
+    reveal: schnaps-web: show every hand (the admin's all-cards view).
     throw: schnaps-web: the cardthrowup that ended the deal
       (deal.Throw.to_json), or None. A thrown deal is over: every hand
       shows, the phase is "terminal" and nobody is to move.

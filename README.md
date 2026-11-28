@@ -125,14 +125,17 @@ say who you are (an account, or a guest nickname), and then:
   the page, or reopening it in the same browser, returns you to your seat.
 
 Your seat is protected by a private token kept in your browser (an
-account only decides which name you sit down with). On the main port
-(8000) nobody, including spectators, can see another player's cards.
+account only decides which name you sit down with). Nobody, including
+spectators, can see another player's cards, except the admin.
 
-**The all-cards watch port (8001).** <http://localhost:8001> shows the same
-lobby and tables, read-only, with **every hand face up**. Nothing can be
-changed from there (no seats, no moves). Anyone who can open it sees all
-cards, so only forward it to the LAN when nobody playing would peek.
-`SCHNAPS_WEB_WATCH_PORT` picks another port; `0` turns it off.
+**The admin's all-cards view.** Logged in as `admin`, each table in the
+lobby has an **All cards** button: it opens the table read-only
+(`/watch/<id>`), with **every hand face up** and nothing to change (no
+seats, no moves). The server checks the admin's device key on the
+WebSocket (`?admin=<key>`); anyone else opening `/watch/<id>` gets the
+plain spectator view. The admin who also plays can peek this way, so the
+admin account is best kept by someone trusted. (This replaces the old
+all-cards watch port, 8001, which is gone.)
 
 ## Running it
 
@@ -152,8 +155,8 @@ Everything runs in the WSL distro **Ubuntu**, from PowerShell.
    ```
 
 3. **Start the site.** It takes about a minute while the three
-   players load and compile. Then open <http://localhost:8000> (and the
-   all-cards watch page on <http://localhost:8001>). Ctrl-C stops it.
+   players load and compile. Then open <http://localhost:8000>. Ctrl-C
+   stops it.
 
    ```powershell
    wsl -d Ubuntu -- bash /mnt/c/Users/marco/Documents/git/Docker/schnaps-web/scripts/start_site.sh
@@ -231,8 +234,8 @@ docker compose exec schnaps python -m schnaps_web.tools.set_admin
 
 - `deploy/Dockerfile`: one image with the built client, pyspiel compiled
   from the local `Docker/open_spiel` tree (uncommitted changes included),
-  the models and the server. It serves plain HTTP on 8000; the watch app
-  (8001) is off, at most 8 tables, at most 10 logins per address and
+  the models and the server. It serves plain HTTP on 8000, with at most
+  8 tables, at most 10 logins per address and
   minute. The database is `/data/db/schnaps.db` in the `/data` volume.
 - `deploy/Dockerfile.dockerignore`: the only files the build sees.
 - `deploy/docker-compose.yml` and `deploy/Caddyfile`: the image behind
@@ -314,9 +317,6 @@ $ip = (wsl -d Ubuntu -- hostname -I).Trim().Split()[0]
 netsh interface portproxy add v4tov4 listenport=8000 listenaddress=0.0.0.0 connectport=8000 connectaddress=$ip
 ```
 
-The watch port works the same way, with 8001 in place of 8000 (and its own
-firewall rule, e.g. "Schnaps watch").
-
 To undo both settings:
 
 ```powershell
@@ -350,17 +350,17 @@ They cover:
 - bids in the view, call labels and their chances, the all-cards reveal
   (`tests/test_deal.py`);
 - the API and WebSocket: seats, permissions, privacy, a human move, a
-  complete match between bots, bot names, and the read-only watch app
-  (`tests/test_app.py`);
+  complete match between bots, bot names, and the admin's read-only
+  all-cards view (`tests/test_app.py`);
 - each table's language: Italian by default, carried to the lobby list,
-  players, spectators and the watch app (`tests/test_lang.py`);
+  players, spectators and the admin's view (`tests/test_lang.py`);
 - accounts, device keys, the database file and the one-time import of
   the old JSON files, Elo, which sets are rated (guests, seat changes, the
   same pair), the set log, a rated bots-only match and the login rate limit
   (`tests/test_ratings.py`);
 - the admin account, the database download and upload, the files an
-  upload refuses, the backup it keeps and its size limit
-  (`tests/test_admin.py`);
+  upload refuses, the backup it keeps and its size limit, the account list
+  and password reset, and the `set_admin` command (`tests/test_admin.py`);
 - the accounts a device remembers and who plays in a tab
   (`client/src/net/accounts.test.ts`), rating labels and the account
   errors (`client/src/table/labels.test.ts`);
@@ -375,8 +375,8 @@ The site speaks **Italian** (preselected), **German** and **English**
 (the base language: a missing translation falls back to it).
 
 - **The language belongs to the table.** Pick it in the lobby before
-  **Start table**. Everyone at that table, players and spectators (also on
-  the watch port), sees that language. The lobby shows the language picked
+  **Start table**. Everyone at that table, players and spectators (also the
+  admin's all-cards view), sees that language. The lobby shows the language picked
   there, and the browser remembers it for the next table.
 - **Game terms:** Italian and English keep the German names of the suits
   (Herz, Caro, Pik, Kreuz), the contracts (Schnapser, Lomt, Bauern, Jodler,

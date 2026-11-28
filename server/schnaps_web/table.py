@@ -133,7 +133,7 @@ class Listener:
   Attributes:
     token: the token it connected with, or None (a spectator).
     send: sends one snapshot.
-    reveal: a spectator on the all-cards watch port (sees every hand).
+    reveal: the admin's all-cards view (sees every hand).
   """
 
   token: Optional[str]
@@ -584,7 +584,7 @@ class Table:
   def snapshot(self, token: Optional[str], reveal: bool = False) -> dict:
     """Everything the holder of `token` (None: a spectator) may see.
 
-    `reveal`: a spectator on the watch port, who sees every hand (a token
+    `reveal`: the admin's all-cards view, which sees every hand (a token
     is ignored there).
     """
     seat = None if reveal else self.seat_of(token)

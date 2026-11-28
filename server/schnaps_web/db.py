@@ -31,6 +31,9 @@ the account is made, or its password reset, on the server with
 `python -m schnaps_web.tools.set_admin` (Db.set_admin_password). Replacing
 the database first copies the current one to backups/ beside it, and keeps
 the admin account as it was (its password and its logged-in devices).
+The admin can also list the accounts and give one a new random password
+(Db.users, Db.reset_password), and watch any table with every hand shown
+(app.py's WebSocket with ?admin=<key>).
 
 Before SQLite the database was three JSON files in the same directory
 (users.json, ratings.json, sets.jsonl). When schnaps.db does not exist yet
@@ -66,6 +69,11 @@ SCHEMA_VERSION = 1
 ADMIN = "admin"
 #: Its shortest password (it can replace the whole database).
 ADMIN_PASSWORD_MIN = 10
+
+#: The letters of a password the admin hands out (no 0/O, 1/l/I).
+RESET_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+#: Its length.
+RESET_LENGTH = 10
 
 #: How every SQLite file begins.
 SQLITE_HEADER = b"SQLite format 3\x00"
@@ -333,6 +341,44 @@ class Db:
           )
           self._conn.execute("DELETE FROM device_keys WHERE user = ?", (ADMIN,))
       return user is None
+
+  def users(self) -> list[dict]:
+    """Every account, by name: [{"username", "created"}]."""
+    with self._lock:
+      rows = self._conn.execute(
+          "SELECT name, created FROM users ORDER BY lower"
+      ).fetchall()
+    return [{"username": r["name"], "created": r["created"]} for r in rows]
+
+  def reset_password(self, username: Any) -> tuple[str, str]:
+    """Gives an account a new random password and logs its devices out.
+
+    Not for the admin account (tools/set_admin.py sets that one).
+
+    Returns:
+      (username, the new password), for the admin to pass on.
+    """
+    if not isinstance(username, str):
+      raise AccountError("no such user")
+    lower = _lower(username)
+    if lower == ADMIN:
+      raise AccountError("the admin password is set with set_admin")
+    with self._lock:
+      user = self._user(lower)
+    if user is None:
+      raise AccountError("no such user")
+    password = "".join(
+        secrets.choice(RESET_ALPHABET) for _ in range(RESET_LENGTH)
+    )
+    salt = secrets.token_bytes(16)
+    hashed = _hash_password(password, salt, ITERATIONS)
+    with self._lock, self._conn:
+      self._conn.execute(
+          "UPDATE users SET salt = ?, hash = ?, iterations = ? WHERE lower = ?",
+          (salt.hex(), hashed, ITERATIONS, lower),
+      )
+      self._conn.execute("DELETE FROM device_keys WHERE user = ?", (lower,))
+    return user["name"], password
 
   @staticmethod
   def is_admin(username: Optional[str]) -> bool:

@@ -185,3 +185,39 @@ def test_the_site_makes_no_admin_by_itself(tmp_path):
   with testclient.TestClient(app_lib.create_app(_settings(tmp_path), _bots())) as c:
     r = c.post("/api/login", json={"username": "admin", "password": PASSWORD})
     assert r.status_code == 400
+
+
+def test_resetting_a_password():
+  db = db_lib.Db()
+  db.set_admin_password(PASSWORD)
+  _, key = db.register("Anna", "old-secret")
+  name, new = db.reset_password("anna")
+  assert name == "Anna" and len(new) == db_lib.RESET_LENGTH
+  assert set(new) <= set(db_lib.RESET_ALPHABET)
+  assert db.user_of_key(key) is None  # logged out everywhere
+  with pytest.raises(db_lib.AccountError):
+    db.login("Anna", "old-secret")
+  assert db.login("Anna", new)[0] == "Anna"
+  for who in ("admin", "nobody", None):
+    with pytest.raises(db_lib.AccountError):
+      db.reset_password(who)
+  assert [u["username"] for u in db.users()] == ["admin", "Anna"]
+
+
+def test_the_password_reset_api(tmp_path):
+  db_lib.Db(str(tmp_path)).set_admin_password(PASSWORD)
+  with testclient.TestClient(app_lib.create_app(_settings(tmp_path), _bots())) as c:
+    akey = {"X-User-Key": c.post("/api/login", json={"username": "admin", "password": PASSWORD}).json()["key"]}
+    ukey = {"X-User-Key": c.post("/api/accounts", json={"username": "Anna", "password": "secret"}).json()["key"]}
+    assert c.get("/api/admin/users", headers=ukey).status_code == 403
+    assert c.post("/api/admin/users/Anna/password", headers=ukey).status_code == 403
+    users = c.get("/api/admin/users", headers=akey).json()
+    assert [u["username"] for u in users] == ["admin", "Anna"]
+    r = c.post("/api/admin/users/anna/password", headers=akey)
+    assert r.status_code == 200
+    new = r.json()["password"]
+    assert r.json()["username"] == "Anna"
+    assert c.get("/api/me", headers=ukey).status_code == 401
+    assert c.post("/api/login", json={"username": "Anna", "password": new}).status_code == 200
+    assert c.post("/api/admin/users/nobody/password", headers=akey).status_code == 400
+    assert c.post("/api/admin/users/admin/password", headers=akey).status_code == 400

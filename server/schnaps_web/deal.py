@@ -154,7 +154,7 @@ class Deal:
   def frame(self, seat: Optional[int], reveal: bool = False) -> dict:
     """What table seat `seat` (None: a spectator) may see (module doc).
 
-    `reveal` shows every hand (the all-cards watch port, spectators only).
+    `reveal` shows every hand (the admin's all-cards view, spectators only).
     """
     viewer = None if seat is None else self.game_seat(seat)
     actions = []

@@ -23,6 +23,7 @@ import {
   api,
   ApiError,
   forgetAccount,
+  isAdmin,
   nickname,
   type PairStanding,
   player,
@@ -37,14 +38,7 @@ import {SEAT_NUMBERS, pairNames, phaseLabel, seatChoice} from '../table/labels.t
 import {AccountCard} from './account.tsx';
 import {RatingsCard} from './ratings.tsx';
 
-export function Lobby({
-  go,
-  watch,
-}: {
-  readonly go: (path: string) => void;
-  /** The all-cards watch port: no seats to take, no tables to start. */
-  readonly watch: boolean;
-}): JSX.Element {
+export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element {
   const [name, setName] = useState(nickname());
   const [who, setWho] = useState<Account | null | undefined>(player);
   const [tables, setTables] = useState<TableSummary[] | null>(null);
@@ -145,11 +139,10 @@ export function Lobby({
     <main className="site-page">
       <h1 className="site-title">
         {tr('siteTitle')}
-        {watch ? ` · ${tr('watchingTitle')}` : ''}
       </h1>
       <section className="site-card">
         <label className="site-field">
-          <span>{watch ? tr('language') : tr('tableLanguage')}</span>
+          <span>{tr('tableLanguage')}</span>
           <select value={lang} onChange={e => pickLang(e.target.value as Lang)}>
             {LANGS.map(l => (
               <option key={l} value={l}>
@@ -159,7 +152,6 @@ export function Lobby({
           </select>
         </label>
       </section>
-      {!watch && (<>
       <AccountCard
         tr={tr}
         who={who}
@@ -199,7 +191,6 @@ export function Lobby({
           </button>
         </div>
       </section>
-      </>)}
 
       {error && (
         <p className="site-error" role="alert">
@@ -213,7 +204,7 @@ export function Lobby({
         {tables === null ? (
           <p>{tr('loading')}</p>
         ) : tables.length === 0 ? (
-          <p>{watch ? tr('noTables') : tr('noTablesStartOne')}</p>
+          <p>{tr('noTablesStartOne')}</p>
         ) : (
           <ul className="site-tables">
             {tables.map(t => {
@@ -237,9 +228,7 @@ export function Lobby({
                     {t.seats.map((s, i) => (
                       <li key={i}>
                         <span className="site-muted">{tr('seatN', {n: i + 1})}:</span>{' '}
-                        {s.kind === 'empty' && watch ? (
-                          <em className="site-muted">{tr('empty')}</em>
-                        ) : s.kind === 'empty' ? (
+                        {s.kind === 'empty' ? (
                           <button
                             type="button"
                             className="button button--small"
@@ -270,8 +259,17 @@ export function Lobby({
                     className="button button--small"
                     onClick={() => go(`/table/${t.id}`)}
                   >
-                    {mine && !watch ? tr('backToMySeat') : tr('watch')}
+                    {mine ? tr('backToMySeat') : tr('watch')}
                   </button>
+                  {who && isAdmin(who.username) && (
+                    <button
+                      type="button"
+                      className="button button--small"
+                      onClick={() => go(`/watch/${t.id}`)}
+                    >
+                      {tr('adminAllCards')}
+                    </button>
+                  )}
                 </li>
               );
             })}

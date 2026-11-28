@@ -44,11 +44,6 @@ export const STRINGS = {
   // Lobby.
   language: {en: 'Language', de: 'Sprache', it: 'Lingua'},
   siteTitle: {en: 'Schnaps', de: 'Schnaps', it: 'Schnaps'},
-  watchingTitle: {
-    en: 'watching, all cards shown',
-    de: 'Zuschauen, alle Karten offen',
-    it: 'spettatore, tutte le carte scoperte',
-  },
   yourNickname: {en: 'Your nickname', de: 'Dein Spitzname', it: 'Il tuo soprannome'},
   nicknameExample: {en: 'e.g. Anna', de: 'z. B. Anna', it: 'es. Anna'},
   startATable: {en: 'Start a table', de: 'Tisch eröffnen', it: 'Apri un tavolo'},
@@ -133,6 +128,24 @@ export const STRINGS = {
     de: 'Die ganze Datenbank durch {file} ersetzen? Alle Konten, Wertungen und Sätze auf der Seite werden ersetzt (der Server behält eine Sicherung der jetzigen).',
     it: "Sostituire l'intero database con {file}? Tutti gli account, i punteggi e i set ora sul sito vengono sostituiti (il server tiene una copia di quello attuale).",
   },
+  adminResetPassword: {
+    en: 'Reset a password…',
+    de: 'Passwort zurücksetzen…',
+    it: 'Reimposta una password…',
+  },
+  adminReset: {en: 'Reset', de: 'Zurücksetzen', it: 'Reimposta'},
+  adminNoUsers: {en: 'No accounts yet.', de: 'Noch keine Konten.', it: 'Ancora nessun account.'},
+  adminResetConfirm: {
+    en: 'Give {name} a new password? {name} is logged out on every device.',
+    de: '{name} ein neues Passwort geben? {name} wird auf allen Geräten abgemeldet.',
+    it: 'Dare a {name} una nuova password? {name} viene disconnesso da tutti i dispositivi.',
+  },
+  adminNewPassword: {
+    en: "{name}'s new password (copy it and pass it on; it is not shown again):",
+    de: 'Das neue Passwort von {name} (kopieren und weitergeben; es wird nicht wieder angezeigt):',
+    it: 'La nuova password di {name} (copiala e comunicala; non verrà più mostrata):',
+  },
+  adminAllCards: {en: 'All cards', de: 'Alle Karten', it: 'Tutte le carte'},
   adminUploaded: {
     en: 'Database replaced: {users} users, {pairs} pairs, {sets} sets.',
     de: 'Datenbank ersetzt: {users} Benutzer, {pairs} Paare, {sets} Sätze.',
@@ -507,6 +520,7 @@ export const STRINGS = {
     de: 'Du hast an diesem Tisch schon einen Platz',
     it: 'Hai già un posto a questo tavolo',
   },
+  errNoSuchUser: {en: 'no such user', de: 'Diesen Benutzer gibt es nicht', it: 'Utente inesistente'},
   errNotAdmin: {
     en: 'only the admin may do this',
     de: 'Das darf nur der Admin',

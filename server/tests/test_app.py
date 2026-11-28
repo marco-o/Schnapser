@@ -145,32 +145,22 @@ def test_bots_get_distinct_first_names(client):
   assert all(s["botLabel"] == "Random" for s in seats[1:])
 
 
-def test_the_watch_app_shows_every_hand_and_changes_nothing():
+def test_the_admin_sees_every_hand_and_others_do_not():
   bots = {"random": bots_lib.RandomBot(seed=1)}
-  main = app_lib.create_app(FAST, bots)
-  watch = app_lib.create_watch_app(main.state.lobby, FAST)
-
-  # One client (one event loop, as in serve()); paths under /w/ go to the
-  # watch app.
-  async def both(scope, receive, send):
-    if scope["type"] != "lifespan" and scope["path"].startswith("/w/"):
-      scope = dict(scope, path=scope["path"][2:], raw_path=None)
-      return await watch(scope, receive, send)
-    return await main(scope, receive, send)
-
-  with testclient.TestClient(both) as c:
-    assert c.get("/api/site").json() == {"watch": False}
-    assert c.get("/w/api/site").json() == {"watch": True}
+  with testclient.TestClient(app_lib.create_app(FAST, bots)) as c:
+    db = c.app.state.lobby.db
+    db.set_admin_password("admin-secret")
+    admin = c.post("/api/login", json={"username": "admin", "password": "admin-secret"}).json()["key"]
+    bea_key = c.post("/api/accounts", json={"username": "Bea", "password": "secret"}).json()["key"]
     tid, anna = _create(c, seat=0)
     for seat in range(4):
       c.put(f"/api/tables/{tid}/seats/{seat}/bot", json={"bot": "random"}, headers=_h(anna))
-    assert [t["id"] for t in c.get("/w/api/tables").json()] == [tid]
-    # Nothing that changes a table exists on the watch app.
-    assert c.post("/w/api/tables", json={"name": "x", "player": "y"}).status_code in (404, 405)
-    assert c.post(f"/w/api/tables/{tid}/start", headers=_h(anna)).status_code in (404, 405)
-    assert c.post(f"/w/api/tables/{tid}/actions", json={"action": 0}, headers=_h(anna)).status_code in (404, 405)
-    # Its socket shows every hand, ignores tokens, and offers no moves.
-    with c.websocket_connect(f"/w/ws/tables/{tid}?token={anna}") as ws:
+    # Someone else's key, or none, gets the plain spectator view.
+    for query in (f"?admin={bea_key}", "?admin=nonsense", ""):
+      with c.websocket_connect(f"/ws/tables/{tid}{query}") as ws:
+        assert not ws.receive_json()["reveal"]
+    # The admin's socket shows every hand, ignores tokens, and offers no moves.
+    with c.websocket_connect(f"/ws/tables/{tid}?admin={admin}&token={anna}") as ws:
       ws.receive_json()
       assert c.post(f"/api/tables/{tid}/start", headers=_h(anna)).status_code == 200
       snap = _until(
@@ -182,3 +172,4 @@ def test_the_watch_app_shows_every_hand_and_changes_nothing():
     for entry in snap["frame"]["presentation"]["view"]["seats"]:
       assert all(card is not None for card in entry["cards"])
     assert snap["frame"]["presentation"]["actions"] == []
+    assert c.get("/api/site").status_code == 404  # the watch app is gone

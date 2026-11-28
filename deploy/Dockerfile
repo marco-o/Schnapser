@@ -3,7 +3,6 @@
 # The Schnaps site in one image: the built client, pyspiel from the schnaps
 # branch of the OpenSpiel fork, the bots' models and the server. It serves
 # plain HTTP on 8000; HTTPS comes from a proxy in front (deploy/Caddyfile).
-# The all-cards watch app (8001) is off.
 #
 # The build context is the folder that holds both schnaps-web/ and
 # open_spiel/ (Docker/), so the image gets the local OpenSpiel tree as it is,
@@ -64,14 +63,13 @@ COPY schnaps-web/models /app/models
 COPY --from=client /src/dist /app/client/dist
 
 # The site's settings (server/schnaps_web/config.py), as decided in
-# docs/hosting-options.md section 8: the watch app off, at most 8 tables,
+# docs/hosting-options.md section 8: at most 8 tables,
 # at most 10 logins or registrations per address and minute.
 ENV PYTHONPATH=/app/server:/opt/open_spiel:/opt/open_spiel/build/python \
     PYTHONUNBUFFERED=1 \
     JAX_PLATFORMS=cpu \
     SCHNAPS_WEB_HOST=0.0.0.0 \
     SCHNAPS_WEB_PORT=8000 \
-    SCHNAPS_WEB_WATCH_PORT=0 \
     SCHNAPS_WEB_MAX_TABLES=8 \
     SCHNAPS_WEB_LOGIN_RATE=10 \
     SCHNAPS_WEB_DB_DIR=/data/db
