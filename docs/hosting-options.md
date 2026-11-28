@@ -144,8 +144,9 @@ works with Let's Encrypt, but looks less tidy.
 Caddy gets and renews Let's Encrypt certificates on its own. It needs
 ports 80 and 443 open and DNS A/AAAA records pointing at the VPS. It
 proxies WebSockets with no extra settings. Run the site on localhost
-only (`SCHNAPS_WEB_HOST=127.0.0.1`, or don't publish 8000/8001 from
-Docker), and put the watch app on its own subdomain behind a password.
+only (`SCHNAPS_WEB_HOST=127.0.0.1`, or don't publish 8000 from
+Docker). `deploy/Caddyfile` also redirects `www.` to the bare domain,
+which needs a second DNS record for `www`.
 
 ```caddyfile
 # /etc/caddy/Caddyfile
@@ -281,7 +282,7 @@ section has the commands.
   3. The runtime: `python:3.14-slim-trixie` with the laptop venv's exact
      packages (`deploy/requirements.txt`), the OpenSpiel Python package,
      `pyspiel.so`, the server, the models and `client/dist`. It runs as a
-     non-root user (uid 1000) with a health check on `/api/site`.
+     non-root user (uid 1000) with a health check on `/api/bots`.
 - **Build context:** the `Docker/` folder, so the build sees both
   `open_spiel/` and `schnaps-web/`. **`deploy/Dockerfile.dockerignore`**
   is an allowlist that sends only those parts: none of `venv/`, `build/`,

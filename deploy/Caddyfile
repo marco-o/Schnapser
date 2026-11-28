@@ -3,7 +3,15 @@
 # domain's A/AAAA records must point at the server, ports 80 and 443 open),
 # redirects HTTP to HTTPS and passes WebSockets through.
 #
+# www.SCHNAPS_DOMAIN gets its own certificate and redirects to the bare
+# domain. It needs its own A/AAAA (or CNAME) record too; without one, only
+# the www certificate fails (Caddy logs it and retries), the site still works.
+#
 # No access log: the seat token travels in the WebSocket URL's query string.
+
+www.{$SCHNAPS_DOMAIN} {
+	redir https://{$SCHNAPS_DOMAIN}{uri} permanent
+}
 
 {$SCHNAPS_DOMAIN} {
 	encode zstd gzip

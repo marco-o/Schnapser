@@ -81,5 +81,5 @@ EXPOSE 8000
 # The players load and compile for about a minute and a half before the
 # site answers.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=180s --retries=3 \
-  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/site', timeout=4)"]
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/bots', timeout=4)"]
 CMD ["python", "-m", "schnaps_web.app"]
