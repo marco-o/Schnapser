@@ -65,6 +65,41 @@ up, read-only (no seat, no moves). Only the admin's login unlocks it; anyone
 else opening that address sees the normal spectator view. An admin who also
 plays could peek this way, so keep the admin account with someone trusted.
 
+## Backups on the server
+
+`deploy/backup.sh` copies the database every night to
+`data/nightly/schnaps-YYYY-MM-DD.db` and keeps the newest 30. It makes the
+copy inside the running container with SQLite's backup API, so it's safe
+while people play. Set it up once, as the user that runs the site:
+
+```bash
+# from the laptop: scp ...\schnaps-web\deploy\backup.sh deploy@your-server:schnaps/
+chmod +x ~/schnaps/backup.sh
+~/schnaps/backup.sh                      # try it: "... saved /data/nightly/..."
+sudo apt install -y cron                 # Debian's minimal image may lack it
+crontab -e                               # add the line below
+```
+
+```
+30 3 * * * $HOME/schnaps/backup.sh >> $HOME/schnaps/backup.log 2>&1
+```
+
+Those copies sit on the same server, so they help after a mistake or a bad
+upload, not if the server is lost. Also keep a copy somewhere else, for
+example on the laptop, now and then (PowerShell):
+
+```powershell
+scp "deploy@your-server:schnaps/data/nightly/*" C:\Users\marco\schnaps-backups\
+```
+
+or simply the admin's **Download** button. Before an image update, a
+provider snapshot of the whole server (netcup: in the SCP) is cheap
+insurance too.
+
+**Restoring:** log in as `admin`, **Upload…**, pick the copy. The site
+first saves the current database to `data/db/backups/`, so an upload can
+itself be undone the same way.
+
 ## Good to know
 
 - **Forgotten password:** run the command again. No old password is needed.
@@ -72,7 +107,7 @@ plays could peek this way, so keep the admin account with someone trusted.
   admin's password, and devices logged in as `admin` stay logged in. If the
   site had no admin before the upload, the uploaded file's `admin` account is
   used, if it has one.
-- **Backups:** each upload first copies the current database to
+- **Upload backups:** each upload first copies the current database to
   `data/db/backups/schnaps-<UTC time>.db`. Old copies are never deleted
   automatically.
 - **Image updates keep everything:** the database lives in `data/` on the

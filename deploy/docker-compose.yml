@@ -6,6 +6,7 @@
 #   mkdir -p data/db && sudo chown -R 1000:1000 data   # the image's user
 #   docker compose up -d
 #   docker compose exec schnaps python -m schnaps_web.tools.set_admin   # once
+#   nightly database copies: deploy/backup.sh from cron (docs/admin.md)
 #
 # The site's port is not published: only Caddy reaches it, on the compose
 # network. That is also why uvicorn may trust X-Forwarded-For from any
