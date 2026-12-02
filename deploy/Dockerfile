@@ -4,12 +4,17 @@
 # branch of the OpenSpiel fork, the bots' models and the server. It serves
 # plain HTTP on 8000; HTTPS comes from a proxy in front (deploy/Caddyfile).
 #
-# The build context is the folder that holds both schnaps-web/ and
-# open_spiel/ (Docker/), so the image gets the local OpenSpiel tree as it is,
-# uncommitted changes included. Only the files deploy/Dockerfile.dockerignore
-# lets through are sent. From schnaps-web/, in PowerShell:
+# The build context is the folder that holds both the site (schnaps-web/)
+# and open_spiel/ (Docker/), so the image gets the local OpenSpiel tree as it
+# is, uncommitted changes included. Only the files
+# deploy/Dockerfile.dockerignore lets through are sent. From schnaps-web/, in
+# PowerShell:
 #
 #   docker build -f deploy/Dockerfile -t schnaps-web ..
+#
+# A site folder with another name (SITE, which the .dockerignore must also
+# let through): on Linux, scripts/build_image.sh does it, for a folder
+# called Schnapser next to open_spiel.
 #
 # Run it locally (data in a Docker volume, not in data/db):
 #
@@ -29,13 +34,16 @@
 # Each bot left out saves its memory and its warm-up at start.
 
 ARG PYTHON=3.14
+# The site's folder in the build context.
+ARG SITE=schnaps-web
 
 # --- 1. the client (client/dist) ----------------------------------------------
 FROM node:22-trixie-slim AS client
+ARG SITE
 WORKDIR /src
-COPY schnaps-web/client/package.json schnaps-web/client/package-lock.json ./
+COPY ${SITE}/client/package.json ${SITE}/client/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY schnaps-web/client/ ./
+COPY ${SITE}/client/ ./
 RUN npm run build
 
 # --- 2. pyspiel.so -------------------------------------------------------------
@@ -59,9 +67,10 @@ RUN cmake -S open_spiel -B build -G Ninja \
 
 # --- 3. the site -----------------------------------------------------------------
 FROM python:${PYTHON}-slim-trixie
+ARG SITE
 RUN useradd --create-home --uid 1000 schnaps \
  && mkdir -p /data/db && chown -R schnaps:schnaps /data
-COPY schnaps-web/deploy/requirements.txt /tmp/requirements.txt
+COPY ${SITE}/deploy/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
 
 # The OpenSpiel Python package (the scale framework, the JAX schnaps game)
@@ -71,8 +80,8 @@ COPY open_spiel/open_spiel/python /opt/open_spiel/open_spiel/python
 COPY --from=pyspiel /opt/open_spiel/build/python/pyspiel.so /opt/open_spiel/build/python/pyspiel.so
 
 # config.py finds models/ and client/dist next to server/.
-COPY schnaps-web/server/schnaps_web /app/server/schnaps_web
-COPY schnaps-web/models /app/models
+COPY ${SITE}/server/schnaps_web /app/server/schnaps_web
+COPY ${SITE}/models /app/models
 COPY --from=client /src/dist /app/client/dist
 
 # The site's settings (server/schnaps_web/config.py), as decided in

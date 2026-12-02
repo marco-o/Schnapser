@@ -268,6 +268,17 @@ the parent folder, so it sees `open_spiel/` too:
 docker build -f deploy/Dockerfile -t schnaps-web ..
 ```
 
+On Linux, with the site in `Schnapser/` next to `open_spiel/`:
+
+```bash
+scripts/build_image.sh
+```
+
+The image holds every bot's model but offers only **Bologna and Verona**;
+`-e SCHNAPS_WEB_BOTS=Bologna,Verona,Napoli` on `docker run` (or
+`SCHNAPS_BOTS=...` in the server's `.env`) offers others, without
+rebuilding.
+
 **Try it on the laptop** (its own database in a Docker volume, not
 `data/db`; the bots load for about a minute and a half), then open
 <http://localhost:8000>:

@@ -10,6 +10,11 @@
 !schnaps-web/server/schnaps_web
 !schnaps-web/models
 !schnaps-web/deploy/requirements.txt
+# The same folder as Schnapser/ (Linux; scripts/build_image.sh).
+!Schnapser/client
+!Schnapser/server/schnaps_web
+!Schnapser/models
+!Schnapser/deploy/requirements.txt
 
 # Never: git data, caches, local builds and installs, test data.
 **/.git
@@ -17,6 +22,7 @@
 **/*.pyc
 **/node_modules
 schnaps-web/client/dist
+Schnapser/client/dist
 open_spiel/open_spiel/gui
 open_spiel/open_spiel/json/tests
 open_spiel/open_spiel/json/docs
