@@ -48,6 +48,9 @@ from schnaps_web.game import view
 
 GAME_STRING = "schnaps(max_flecks=2)"
 
+#: A Normal game's win chance shows on the Fleck button from this on.
+FLECK_CHANCE_SHOWN = 0.55
+
 #: Tricks finished before a Normal game's side may resign (the third trick).
 NORMAL_RESIGN_FROM = 2
 
@@ -103,6 +106,9 @@ class Deal:
     self.state = game.new_initial_state()
     self.throw: Optional[Throw] = None
     self.shown: set[int] = set()
+    # The chance the seat to move wins the Normal game it may fleck, by
+    # moves played (table.py asks a bot; None: nothing to show).
+    self.fleck_chance: dict[int, Optional[float]] = {}
     self._deal_chance()
 
   def _deal_chance(self) -> None:
@@ -162,6 +168,10 @@ class Deal:
       if self.state.current_player() == viewer:
         legal = self.state.legal_actions()
         hints = view.describe_actions(self.state, legal)
+        chance = self.fleck_chance.get(len(self.state.history()))
+        fleck = hints.get(view.FLECK_ACTION)
+        if fleck is not None and chance is not None and chance >= FLECK_CHANCE_SHOWN:
+          hints[view.FLECK_ACTION] = {**fleck, "chance": chance}
         actions = [
             {
                 "id": int(a),

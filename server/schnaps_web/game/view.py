@@ -82,6 +82,8 @@ _FIRST_DECLARE = 20
 _FIRST_TRUMP = 28
 _PASS = 32
 _FLECK = 33
+#: schnaps-web: the Fleck action id (deal.py puts its chance on the button).
+FLECK_ACTION = _FLECK
 _FIRST_CALL = 34
 _CALLS = ("Schnapser", "Lomt", "Bauern", "Jodler", "Hermort")
 

@@ -44,10 +44,12 @@ from typing import Any, Awaitable, Callable, Optional
 
 import pyspiel
 
+from schnaps_web import bots as bots_lib
 from schnaps_web import config as config_lib
 from schnaps_web import deal as deal_lib
 from schnaps_web import match as match_lib
 from schnaps_web import rating as rating_lib
+from schnaps_web.game import view as view_lib
 
 NAME_MAX = 20
 
@@ -502,6 +504,8 @@ class Table:
         continue
       seat = deal.to_move()
       s = self.seats[seat]
+      if s.kind == "human":
+        await self._judge_fleck(deal, seat)
       if s.kind != "bot":
         return  # a human (or an empty seat) must act; act() wakes us
       await asyncio.sleep(self._settings.bot_delay)
@@ -524,6 +528,29 @@ class Table:
       if self.seats[seat].kind != "bot":
         continue
       deal.apply(seat, action)
+      self._changed()
+
+  async def _judge_fleck(self, deal: deal_lib.Deal, seat: int) -> None:
+    """Before a human bids: the chance their pair wins the Normal game, for
+    the Fleck button (Deal.fleck_chance), judged once per position by
+    bots.fleck_advisor in a worker thread."""
+    moves = len(deal.state.history())
+    if moves in deal.fleck_chance or view_lib.FLECK_ACTION not in deal.state.legal_actions():
+      return
+    advisor = bots_lib.fleck_advisor(self._bots)
+    if advisor is None:
+      deal.fleck_chance[moves] = None
+      return
+    try:
+      chance = await asyncio.to_thread(
+          advisor.normal_chance, deal.state.clone(), deal.game_seat(seat),
+          self.set_need(),
+      )
+    except Exception as e:  # pylint: disable=broad-except
+      print(f"Fleck chance failed: {e!r}", flush=True)
+      chance = None
+    deal.fleck_chance[moves] = chance
+    if self.deal is deal and chance is not None:
       self._changed()
 
   def set_need(self) -> Optional[tuple[int, int]]:

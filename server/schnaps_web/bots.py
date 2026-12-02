@@ -103,6 +103,7 @@ class NeuralBot:
     from open_spiel.python.scale.core import types
     from open_spiel.python.scale.core import x64
     from open_spiel.python.scale.envs import schnaps as schnaps_env
+    from schnaps_web.game import bidding
     from schnaps_web.game import player  # registers schnaps_web.player
     from schnaps_web.game import player_one  # schnaps_web.player_one
     # pylint: enable=g-import-not-at-top
@@ -142,7 +143,30 @@ class NeuralBot:
       carry = policy.init_carry(params, 1, seats, key)
       out = policy.evaluate(params, carry, step, key)
       logits = jnp.where(legal, out.logits, -jnp.inf)
-      return jnp.argmax(logits, axis=-1)[0]
+      return jnp.argmax(logits, axis=-1)[0], normal_chance(info, legal, out)
+
+    def normal_chance(info, legal, out):
+      """The bidder's pair's chance of winning the Normal game standing, as
+      the bid estimate has it (bidding.estimate: the value of passing, per
+      single deal, over NORMAL_MEAN); -1 where Fleck is not a first fleck
+      in a Normal game, or the model has no bid estimate."""
+      if "bid_value" not in out.aux:
+        return jnp.float32(-1.0)
+      flecks = jnp.asarray(info["flecks"], jnp.int32)[0]
+      seat = jnp.asarray(info["seat"], jnp.int32)[0]
+      last = jnp.asarray(info["last_actor"], jnp.int32)[0]
+      v = out.aux["bid_value"][0, bidding.PASS] / (2.0 ** flecks)
+      p = jnp.clip((v / bidding.NORMAL_MEAN + 1.0) / 2.0, 0.0, 1.0)
+      # After the other pair's fleck the estimate is far too hopeful
+      # (bidding.REFLECK_SHIFT): no chance to show then.
+      theirs = (flecks > 0) & (last % 2 != seat % 2)
+      ok = (
+          (jnp.asarray(info["phase"], jnp.int32)[0] == bidding.game.PHASE_BIDDING)
+          & (jnp.asarray(info["contract"], jnp.int32)[0] == bidding.game.NORMAL)
+          & legal[0, bidding.FLECK]
+          & ~theirs
+      )
+      return jnp.where(ok, p, -1.0).astype(jnp.float32)
 
     self._decide = jax.jit(decide, static_argnums=(4,))
     if warmup:
@@ -161,7 +185,8 @@ class NeuralBot:
     self.choose(state, state.current_player())
     self.choose(state, state.current_player(), (31, 31))
 
-  def choose(self, state: pyspiel.State, seat: int, set_need=None) -> int:
+  def _run(self, state: pyspiel.State, seat: int, set_need) -> tuple[int, float]:
+    """(the move the model picks, its normal_chance) for game seat `seat`."""
     np = self._np
     history = state.history()
     if len(history) > _MAX_HISTORY:
@@ -171,10 +196,34 @@ class NeuralBot:
     known = set_need is not None
     need = np.asarray(set_need if known else (0, 0), np.int32)
     with self._lock:
-      action = int(self._decide(padded, len(history), seat, need, known))
+      action, chance = self._decide(padded, len(history), seat, need, known)
+    return int(action), float(chance)
+
+  def choose(self, state: pyspiel.State, seat: int, set_need=None) -> int:
+    action, _ = self._run(state, seat, set_need)
     if action not in state.legal_actions():
       raise ValueError(f"the {self.label} player chose an illegal move {action}")
     return action
+
+  def normal_chance(
+      self, state: pyspiel.State, seat: int, set_need=None
+  ) -> Optional[float]:
+    """The chance game seat `seat`'s pair wins the Normal game it may fleck,
+    as this bot would judge it with that seat's hand; None when Fleck is not
+    a first fleck in a Normal game (or the model makes no bid estimate).
+    The table shows it on a human's Fleck button."""
+    _, chance = self._run(state, seat, set_need)
+    return chance if chance >= 0 else None
+
+
+def fleck_advisor(bots: dict):
+  """The bot that judges a human's first fleck in a Normal game (the chance
+  on the Fleck button): Bologna, else Firenze, Napoli (Bologna's bidding)
+  or Verona; None without one (the random bots)."""
+  for name in ("basic", "large", "napoli", "2a"):
+    if name in bots and hasattr(bots[name], "normal_chance"):
+      return bots[name]
+  return None
 
 
 class SearchBot:
@@ -196,6 +245,11 @@ class SearchBot:
     self._bidder = bidder
     self._searcher = search.Searcher(n_samples, seed, bid_inference=bid_inference)
     self._lock = threading.Lock()
+
+  def normal_chance(self, state: pyspiel.State, seat: int, set_need=None):
+    """The bidder's NeuralBot.normal_chance (None if it has none)."""
+    judge = getattr(self._bidder, "normal_chance", None)
+    return judge(state, seat, set_need) if judge else None
 
   def choose(self, state: pyspiel.State, seat: int, set_need=None) -> int:
     if not _in_play(state):

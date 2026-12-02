@@ -115,3 +115,36 @@ def test_a_listed_bot_that_is_not_built_stops_the_start(fake_models):
     _catalog("basic,Firenze", large="missing")
   with pytest.raises(ValueError, match="napoli"):
     bots_lib.make_bots("basic_dir", only="napoli", search_samples=0)
+
+
+def test_the_normal_chance_of_a_first_fleck_only(bot):
+  game = pyspiel.load_game("schnaps(max_flecks=2)")
+  rng = random.Random(11)
+  state = game.new_initial_state()
+  while state.is_chance_node() or 33 not in state.legal_actions():
+    if state.is_chance_node():
+      acts, probs = zip(*state.chance_outcomes())
+      state.apply_action(rng.choices(acts, probs)[0])
+    else:
+      state.apply_action(state.legal_actions()[0])
+  seat = state.current_player()
+  chance = bot.normal_chance(state, seat)
+  assert 0.0 <= chance <= 1.0
+  state.apply_action(33)  # a fleck; the next seat is the other pair's
+  assert 33 in state.legal_actions() and state.current_player() % 2 != seat % 2
+  assert bot.normal_chance(state, state.current_player()) is None
+
+
+def test_the_fleck_advisor_prefers_bologna():
+  class Judge:
+    def __init__(self, name):
+      self.name = name
+
+    def normal_chance(self, *args):
+      return None
+
+  assert bots_lib.fleck_advisor({"random": bots_lib.RandomBot()}) is None
+  assert bots_lib.fleck_advisor({"2a": Judge("2a")}).name == "2a"
+  some = {"2a": Judge("2a"), "large": Judge("large")}
+  assert bots_lib.fleck_advisor(some).name == "large"
+  assert bots_lib.fleck_advisor({**some, "basic": Judge("basic")}).name == "basic"

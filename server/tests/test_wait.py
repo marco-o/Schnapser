@@ -102,3 +102,61 @@ def test_an_offline_players_wait_does_not_hold_the_table():
     while time.time() < deadline and _phase(client) == "deal_over":
       time.sleep(0.02)
     assert _phase(client) != "deal_over"
+
+
+# -- the chance on a human's Fleck button (table._judge_fleck) ----------------
+
+
+class _Advisor(bots_lib.RandomBot):
+  """Plays at random; judges every fleck at `chance` (the fleck advisor
+  picks a bot named basic)."""
+
+  name, label = "basic", "Bologna"
+
+  def __init__(self, chance):
+    super().__init__(seed=3)
+    self.chance = chance
+    self.asked = 0
+
+  def normal_chance(self, state, seat, set_need=None):
+    del state, seat, set_need
+    self.asked += 1
+    return self.chance
+
+
+def _fleck_hint(chance, timeout=60):
+  """Anna's first Fleck button once the advisor has judged it, and the
+  advisor. The move that brings her turn pushes a snapshot, and the
+  judgement another, so the second one offering Fleck has it."""
+  advisor = _Advisor(chance)
+  with testclient.TestClient(app_lib.create_app(SETTINGS, {"basic": advisor})) as client:
+    r = client.post("/api/tables", json={"name": "T", "player": "Anna", "seat": 0})
+    tid, anna = r.json()["id"], r.json()["token"]
+    for seat in (1, 2, 3):
+      client.put(f"/api/tables/{tid}/seats/{seat}/bot", json={"bot": "basic"}, headers=_h(anna))
+    with client.websocket_connect(f"/ws/tables/{tid}?token={anna}") as ws:
+      client.post(f"/api/tables/{tid}/start", headers=_h(anna))
+      deadline = time.time() + timeout
+      seen = 0
+      while time.time() < deadline:
+        snap = ws.receive_json()
+        actions = (snap["frame"] or {}).get("presentation", {}).get("actions") or []
+        fleck = next((a for a in actions if a["id"] == 33), None)
+        seen += fleck is not None
+        if seen == 2:
+          assert advisor.asked == 1  # once per position
+          return fleck["hint"], advisor
+        if actions and fleck is None and snap["phase"] == "playing":
+          client.post(f"/api/tables/{tid}/actions", json={"action": actions[0]["id"]},
+                      headers=_h(anna))
+  raise AssertionError("Anna was never offered a fleck")
+
+
+def test_a_likely_normal_game_shows_its_chance_on_fleck():
+  hint, advisor = _fleck_hint(0.7)
+  assert hint["chance"] == 0.7 and advisor.asked >= 1
+
+
+def test_an_unlikely_normal_game_shows_no_chance_on_fleck():
+  hint, _ = _fleck_hint(0.5)
+  assert "chance" not in hint

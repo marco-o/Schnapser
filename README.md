@@ -90,6 +90,12 @@ say who you are (an account, or a guest nickname), and then:
   (Docker/forced-contract-option.md). Rebuild it with
   `python3 scripts/build_success_table.py ~/schnaps_forced_measure_lomt.json
   ~/schnaps_forced_measure_bauern.json ~/schnaps_forced_measure_schnapser_r2.json`.
+- **Fleck in a Normal game** shows your pair's chance of winning it when
+  that is 55% or more, e.g. "Fleck 62%". It is the bots' own estimate
+  (Bologna's, or Firenze's, Napoli's or Verona's when Bologna is not
+  offered) for your hand, worked out once when your turn comes. Not on a
+  fleck back: after the other pair flecked the estimate is far too
+  hopeful (`scripts/fleck_calibration.py`).
   Jodler and Hermort have no table (they win at once).
 - **Bots** get a random Harry Potter first name, a different one per seat;
   the seat list says which bot it is ("Hermione (Firenze bot)").
