@@ -243,6 +243,16 @@ export const STRINGS = {
     de: 'Dreh das Handy quer, dann siehst du den ganzen Tisch.',
     it: 'Gira il telefono in orizzontale per vedere tutto il tavolo.',
   },
+  adminShowRatings: {
+    en: 'Show the ratings to players',
+    de: 'Wertung den Spielern zeigen',
+    it: 'Mostra la classifica ai giocatori',
+  },
+  ratingsHiddenNote: {
+    en: 'Hidden from players: only you see this.',
+    de: 'Vor den Spielern verborgen: nur du siehst das.',
+    it: 'Nascosta ai giocatori: la vedi solo tu.',
+  },
   landscapeButton: {
     en: 'Full screen, sideways',
     de: 'Vollbild, quer',

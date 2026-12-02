@@ -39,6 +39,12 @@ export interface SetRating {
   readonly after: readonly number[] | null;
 }
 
+/** The site settings the admin changes (GET /api/settings). */
+export interface SiteSettings {
+  /** Whether players see ratings (they are kept either way). */
+  readonly showRatings: boolean;
+}
+
 /** One rated pair (GET /api/ratings, best first). */
 export interface PairStanding {
   readonly key: string;
@@ -282,7 +288,12 @@ const sitter = (who: Sitter) =>
 
 export const api = {
   tables: () => call<TableSummary[]>('GET', '/api/tables'),
-  ratings: () => call<PairStanding[]>('GET', '/api/ratings'),
+  /** Every rated pair; none while the admin hides them, except for the admin. */
+  ratings: (key?: string | null) => call<PairStanding[]>('GET', '/api/ratings', undefined, null, key),
+  settings: () => call<SiteSettings>('GET', '/api/settings'),
+  /** The admin changes site settings (only those given). */
+  changeSettings: (key: string, settings: Partial<SiteSettings>) =>
+    call<SiteSettings>('PUT', '/api/admin/settings', settings, null, key),
   register: (username: string, password: string) =>
     call<Account>('POST', '/api/accounts', {username, password}),
   login: (username: string, password: string) =>

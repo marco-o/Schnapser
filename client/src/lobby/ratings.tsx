@@ -1,5 +1,7 @@
 // The lobby's ratings: every rated pair, best first (GET /api/ratings).
 // A logged-in player's own pairs are highlighted and can be shown alone.
+// The admin may hide the ratings from players (lobby.tsx); the admin still
+// sees them, marked as hidden.
 
 import {type JSX, useState} from 'react';
 
@@ -12,6 +14,7 @@ export function RatingsCard({
   tr,
   standings,
   me,
+  hidden = false,
 }: {
   readonly lang: Lang;
   readonly tr: (key: Key, params?: Params) => string;
@@ -19,6 +22,8 @@ export function RatingsCard({
   readonly standings: readonly PairStanding[] | null;
   /** The username playing in this tab, or null. */
   readonly me: string | null;
+  /** The admin hid the ratings from players (only the admin sees this). */
+  readonly hidden?: boolean;
 }): JSX.Element {
   const [onlyMine, setOnlyMine] = useState(false);
   const mine = (p: PairStanding) =>
@@ -29,6 +34,11 @@ export function RatingsCard({
   return (
     <section className="site-card" aria-label={tr('ratings')}>
       <h2>{tr('ratings')}</h2>
+      {hidden && (
+        <p>
+          <span className="site-badge site-badge--warn">{tr('ratingsHiddenNote')}</span>
+        </p>
+      )}
       <p className="site-muted">{tr('ratingsIntro')}</p>
       {standings === null ? (
         <p>{tr('loading')}</p>

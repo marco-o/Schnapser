@@ -61,3 +61,57 @@ def test_the_catalog_offers_every_player_when_built():
       ("2a", "Verona"),
       ("napoli", "Napoli"),
   ]
+
+
+# -- the bots offered (settings.bots, SCHNAPS_WEB_BOTS) -----------------------
+
+
+def test_the_bot_list_takes_names_and_labels():
+  assert bots_lib.parse_bot_list("") is None
+  assert bots_lib.parse_bot_list(" , ") is None
+  assert bots_lib.parse_bot_list("basic,2a") == {"basic", "2a"}
+  assert bots_lib.parse_bot_list("Bologna, verona ,NAPOLI") == {"basic", "2a", "napoli"}
+  with pytest.raises(ValueError, match="unknown bot 'Roma'"):
+    bots_lib.parse_bot_list("basic,Roma")
+
+
+class _FakeNeural:
+  loaded = []
+
+  def __init__(self, model_dir, name, label):
+    self.name, self.label = name, label
+    _FakeNeural.loaded.append(name)
+
+
+@pytest.fixture
+def fake_models(monkeypatch):
+  """make_bots without loading networks: every model counts as built."""
+  # pylint: disable-next=g-import-not-at-top
+  from open_spiel.python.scale.ckpt import artifact
+  _FakeNeural.loaded = []
+  monkeypatch.setattr(bots_lib, "NeuralBot", _FakeNeural)
+  monkeypatch.setattr(artifact, "exists", lambda d, step: d != "missing")
+
+
+def _catalog(only, large="large_dir"):
+  return bots_lib.make_bots("basic_dir", large, "mixed_dir", only=only)
+
+
+def test_only_the_listed_bots_are_offered_and_loaded(fake_models):
+  assert list(_catalog("")) == ["basic", "large", "2a", "napoli"]
+  _FakeNeural.loaded = []
+  catalog = _catalog("basic,2a")
+  assert list(catalog) == ["basic", "2a"] and _FakeNeural.loaded == ["basic", "2a"]
+  # Napoli bids as Bologna: Bologna loads for it without being offered.
+  _FakeNeural.loaded = []
+  catalog = _catalog("Verona,Napoli")
+  assert list(catalog) == ["2a", "napoli"] and _FakeNeural.loaded == ["basic", "2a"]
+  assert catalog["napoli"]._bidder.name == "basic"  # pylint: disable=protected-access
+
+
+def test_a_listed_bot_that_is_not_built_stops_the_start(fake_models):
+  assert list(_catalog("", large="missing")) == ["basic", "2a", "napoli"]
+  with pytest.raises(ValueError, match="large"):
+    _catalog("basic,Firenze", large="missing")
+  with pytest.raises(ValueError, match="napoli"):
+    bots_lib.make_bots("basic_dir", only="napoli", search_samples=0)

@@ -43,6 +43,7 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
   const [who, setWho] = useState<Account | null | undefined>(player);
   const [tables, setTables] = useState<TableSummary[] | null>(null);
   const [standings, setStandings] = useState<PairStanding[] | null>(null);
+  const [showRatings, setShowRatings] = useState(true);
   const [tableName, setTableName] = useState('');
   const [seat, setSeat] = useState(0);
   const [error, setError] = useState('');
@@ -68,9 +69,15 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
           if (!stopped) setError('serverUnreachable');
         });
       api
-        .ratings()
+        .ratings(who?.key)
         .then(r => {
           if (!stopped) setStandings(r);
+        })
+        .catch(() => {});
+      api
+        .settings()
+        .then(s => {
+          if (!stopped) setShowRatings(s.showRatings);
         })
         .catch(() => {});
     };
@@ -80,7 +87,15 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
       stopped = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [who]);
+
+  /** The admin hides or shows the ratings to players. */
+  const changeShowRatings = (show: boolean) =>
+    run(async () => {
+      if (!who) return;
+      setShowRatings((await api.changeSettings(who.key, {showRatings: show})).showRatings);
+    });
+  const admin = who ? isAdmin(who.username) : false;
 
   const choose = (w: Account | null | undefined) => {
     setPlayer(w);
@@ -170,6 +185,8 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
           if (done && n.trim()) setNickname(n.trim());
         }}
         run={run}
+        showRatings={showRatings}
+        changeShowRatings={changeShowRatings}
       />
 
       <section className="site-card">
@@ -269,7 +286,7 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
                   >
                     {mine ? tr('backToMySeat') : tr('watch')}
                   </button>
-                  {who && isAdmin(who.username) && (
+                  {admin && (
                     <button
                       type="button"
                       className="button button--small"
@@ -278,7 +295,7 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
                       {tr('adminAllCards')}
                     </button>
                   )}
-                  {who && isAdmin(who.username) && (
+                  {admin && (
                     <button
                       type="button"
                       className="button button--small"
@@ -294,7 +311,16 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
         )}
       </section>
 
-      <RatingsCard lang={lang} tr={tr} standings={standings} me={who ? who.username : null} />
+      {/* Hidden by the admin: gone for players; the admin still sees it. */}
+      {(showRatings || admin) && (
+        <RatingsCard
+          lang={lang}
+          tr={tr}
+          standings={standings}
+          me={who ? who.username : null}
+          hidden={!showRatings}
+        />
+      )}
     </main>
   );
 }

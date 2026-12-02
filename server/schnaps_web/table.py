@@ -569,8 +569,23 @@ class Table:
         "seats": [self._seat_json(i, None) for i in range(4)],
         "need": list(self.match.need) if self.match else None,
         "sets": list(self.match.sets) if self.match else None,
-        "ratings": self.pair_ratings(),
+        "ratings": self._shown_ratings(),
     }
+
+  def _ratings_hidden(self) -> bool:
+    """Whether the admin hid the ratings (db.Db.show_ratings)."""
+    return self._db is not None and not self._db.show_ratings
+
+  def _shown_ratings(self) -> list[Optional[int]]:
+    """pair_ratings(), or no ratings while the admin hides them."""
+    return [None, None] if self._ratings_hidden() else self.pair_ratings()
+
+  def _shown_result(self) -> Optional[dict]:
+    """last_result, without the set's rating change while ratings are
+    hidden (the set is rated all the same)."""
+    if self.last_result is None or not self._ratings_hidden():
+      return self.last_result
+    return {**self.last_result, "rating": None}
 
   def _seat_json(self, i: int, token: Optional[str]) -> dict:
     s = self.seats[i]
@@ -603,12 +618,12 @@ class Table:
         "isCreator": self.is_creator(token),
         "seats": [self._seat_json(i, token) for i in range(4)],
         "match": self.match.to_json() if self.match else None,
-        "ratings": self.pair_ratings(),
+        "ratings": self._shown_ratings(),
         "dealer": self.deal.dealer if self.deal else None,
         "toMove": self.deal.to_move() if self.deal else None,
         "frame": self.deal.frame(seat, reveal) if self.deal else None,
         "reveal": reveal,
-        "lastResult": self.last_result,
+        "lastResult": self._shown_result(),
         "waiting": self._holding() if self.phase == "deal_over" else [],
         "bots": [{"name": b.name, "label": b.label} for b in self._bots.values()],
     }

@@ -8,7 +8,8 @@
 // Log in or register opens a small username + password form; a login
 // remembers the account on this device (net/accounts.ts).
 // - The account "admin" also gets Download / Upload database buttons and
-//   Reset password (a new random password for an account, shown once).
+//   Reset password (a new random password for an account, shown once), and
+//   the switch that hides or shows the ratings to players.
 
 import {type JSX, useRef, useState} from 'react';
 
@@ -30,6 +31,8 @@ export function AccountCard({
   nick,
   setNick,
   run,
+  showRatings,
+  changeShowRatings,
 }: {
   readonly tr: (key: Key, params?: Params) => string;
   /** Who plays in this tab: an account, null (a guest), undefined (ask). */
@@ -39,6 +42,9 @@ export function AccountCard({
   readonly nick: string;
   readonly setNick: (name: string, done?: boolean) => void;
   readonly run: (job: () => Promise<void>) => void;
+  /** Whether players see the ratings (the admin's switch). */
+  readonly showRatings: boolean;
+  readonly changeShowRatings: (show: boolean) => void;
 }): JSX.Element {
   // Read on every render: logging in or out re-renders through choose().
   const list = loadAccounts();
@@ -193,6 +199,18 @@ export function AccountCard({
             <button type="button" className="button button--small" onClick={() => openReset(who)}>
               {tr('adminResetPassword')}
             </button>
+          </div>
+        )}
+        {isAdmin(who.username) && (
+          <div className="site-row">
+            <label className="site-check">
+              <input
+                type="checkbox"
+                checked={showRatings}
+                onChange={e => changeShowRatings(e.target.checked)}
+              />{' '}
+              {tr('adminShowRatings')}
+            </label>
           </div>
         )}
         {isAdmin(who.username) && users !== null && (

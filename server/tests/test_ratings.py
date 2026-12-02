@@ -346,3 +346,82 @@ def test_a_bots_only_match_is_rated_and_listed(client):
     snap = ws.receive_json()
   rating = snap["lastResult"]["rating"]
   assert rating["rated"] and rating["after"] == t["ratings"]
+
+
+# -- the admin hides the ratings ----------------------------------------------
+
+
+def test_hidden_ratings_are_still_kept_but_not_shown():
+  db = db_lib.Db()
+  assert db.settings() == {"show_ratings": True} and db.show_ratings
+  db.register("Anna", "secret")
+  db.register("Ben", "secret")
+  t = _table(db)
+  anna = t.sit(0, "Anna", creator=True, user="Anna")
+  t.sit(1, "Ben", user="Ben")
+  t.set_bot(anna, 2, "random")
+  t.set_bot(anna, 3, "random2")
+  db.set_setting("show_ratings", False)
+  assert t.summary()["ratings"] == [None, None]
+  t.start(anna)
+  r = _play_set(t, random.Random(3))
+  assert r["rated"]  # rated all the same
+  snap = t.snapshot(anna)
+  assert snap["ratings"] == [None, None] and snap["lastResult"]["rating"] is None
+  assert t.last_result["rating"] == r  # kept for when they are shown again
+  db.set_setting("show_ratings", True)
+  assert t.summary()["ratings"] == r["after"]
+  assert t.snapshot(anna)["lastResult"]["rating"] == r
+  with pytest.raises(TypeError):
+    db.set_setting("show_ratings", "no")
+  with pytest.raises(KeyError):
+    db.set_setting("nonsense", True)
+
+
+def test_the_hidden_switch_survives_a_restart(tmp_path):
+  db = db_lib.Db(str(tmp_path))
+  db.set_setting("show_ratings", False)
+  db.close()
+  assert not db_lib.Db(str(tmp_path)).show_ratings
+
+
+def test_the_admin_hides_the_ratings_api(tmp_path):
+  db = db_lib.Db(str(tmp_path))
+  db.set_admin_password("admin-secret")
+  db.record_set({"pairs": ["b:random+b:random", "b:random2+b:random2"],
+                 "winner": 0, "deals": [{"number": 1}]})
+  db.close()
+  settings = config_lib.Settings(bot_delay=0.0, deal_pause=0.0,
+                                 client_dir="/nonexistent", db_dir=str(tmp_path))
+  with testclient.TestClient(app_lib.create_app(settings, _bots())) as c:
+    akey = {"X-User-Key": c.post(
+        "/api/login", json={"username": "admin", "password": "admin-secret"}).json()["key"]}
+    ukey = {"X-User-Key": c.post(
+        "/api/accounts", json={"username": "Anna", "password": "secret"}).json()["key"]}
+    assert c.get("/api/settings").json() == {"showRatings": True}
+    assert len(c.get("/api/ratings").json()) == 2
+    hide = {"showRatings": False}
+    assert c.put("/api/admin/settings", json=hide).status_code == 401
+    assert c.put("/api/admin/settings", json=hide, headers=ukey).status_code == 403
+    assert c.put("/api/admin/settings", json={"showRatings": "no"},
+                 headers=akey).status_code == 400
+    assert c.put("/api/admin/settings", json=hide, headers=akey).json() == hide
+    assert c.get("/api/settings").json() == hide
+    assert c.get("/api/ratings").json() == []
+    assert c.get("/api/ratings", headers=ukey).json() == []
+    assert len(c.get("/api/ratings", headers=akey).json()) == 2  # the admin sees them
+    c.post("/api/tables", json={"name": "T", "player": "Gast", "seat": 0})
+    assert c.get("/api/tables").json()[0]["ratings"] == [None, None]
+    c.put("/api/admin/settings", json={"showRatings": True}, headers=akey)
+    assert len(c.get("/api/ratings").json()) == 2
+
+
+def test_an_older_database_without_settings_can_be_uploaded(tmp_path):
+  old = db_lib.Db(str(tmp_path / "old"))
+  old._conn.execute("DROP TABLE settings")  # pylint: disable=protected-access
+  old._conn.commit()  # pylint: disable=protected-access
+  data = old.export_file()
+  db = db_lib.Db(str(tmp_path / "site"))
+  db.set_setting("show_ratings", False)
+  db.replace_file(data)
+  assert db.show_ratings  # the uploaded site never hid them

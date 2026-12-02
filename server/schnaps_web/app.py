@@ -20,7 +20,12 @@ device's key in X-User-Key):
          that account, its devices logged out -> {username, password}
   DELETE /api/admin/tables/{id}             (admin) close any table, e.g. one
          its players left open
-  GET    /api/ratings                       the rated pairs, best first
+  PUT    /api/admin/settings                (admin) {showRatings} -> the
+         settings: hide or show the ratings to players (they are kept and
+         updated either way)
+  GET    /api/settings                      {showRatings}
+  GET    /api/ratings                       the rated pairs, best first (none
+         while hidden, except with the admin's X-User-Key)
   GET    /api/bots                          the bot catalog
   GET    /api/tables                        the lobby's tables
   POST   /api/tables                        {name, player, seat} -> {id, token}
@@ -121,7 +126,8 @@ def create_app(
   Args:
     settings: the settings (default: config.from_env()).
     bots: the bot catalog (default: bots.make_bots, which loads the Basic
-      and, when built, the Large and 2a players, plus the Napoli search bot).
+      and, when built, the Large and 2a players, plus the Napoli search bot,
+      or only those settings.bots names).
 
   Returns:
     The FastAPI app.
@@ -133,6 +139,7 @@ def create_app(
         settings.large_model_dir,
         settings.mixed_model_dir,
         search_samples=settings.search_samples,
+        only=settings.bots,
     )
   lobby = lobby_lib.Lobby(bots, settings)
   app = fastapi.FastAPI(title="Schnaps")
@@ -273,6 +280,24 @@ def create_app(
     print(f"Table {table.name!r} ({table_id}) closed by the admin", flush=True)
     return {"ok": True}
 
+  @app.get("/api/settings")
+  async def site_settings():
+    return _settings_json(db)
+
+  @app.put("/api/admin/settings")
+  async def change_settings(
+      body: dict = fastapi.Body(...),
+      x_user_key: Optional[str] = fastapi.Header(None),
+  ):
+    admin_of(x_user_key)
+    show = body.get("showRatings")
+    if show is not None:
+      if not isinstance(show, bool):
+        raise fastapi.HTTPException(400, "showRatings must be true or false")
+      db.set_setting("show_ratings", show)
+      print(f"Ratings {'shown' if show else 'hidden'} by the admin", flush=True)
+    return _settings_json(db)
+
   _add_ratings(app, db)
 
   @app.get("/api/bots")
@@ -377,11 +402,19 @@ def create_app(
   return app
 
 
+def _settings_json(db: db_lib.Db) -> dict:
+  """The site settings as the client reads them."""
+  return {"showRatings": db.show_ratings}
+
+
 def _add_ratings(app: fastapi.FastAPI, db: db_lib.Db) -> None:
-  """GET /api/ratings: every rated pair, best first (db.Db.standings)."""
+  """GET /api/ratings: every rated pair, best first (db.Db.standings); none
+  while the admin hides the ratings, except for the admin."""
 
   @app.get("/api/ratings")
-  async def ratings():
+  async def ratings(x_user_key: Optional[str] = fastapi.Header(None)):
+    if not db.show_ratings and not db.is_admin(db.user_of_key(x_user_key)):
+      return []
     return db.standings()
 
 

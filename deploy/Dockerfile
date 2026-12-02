@@ -14,6 +14,19 @@
 # Run it locally (data in a Docker volume, not in data/db):
 #
 #   docker run --rm -p 8000:8000 -v schnaps-data:/data schnaps-web
+#
+# The image holds every bot's model; SCHNAPS_WEB_BOTS (below) picks the ones
+# the site offers when it starts, by name or label, comma separated:
+#
+#   basic (Bologna), large (Firenze), 2a (Verona), napoli (Napoli)
+#
+# By default Bologna and Verona. Another choice at run time, without
+# rebuilding (or in docker-compose.yml's environment):
+#
+#   docker run --rm -p 8000:8000 -v schnaps-data:/data \
+#     -e SCHNAPS_WEB_BOTS=Bologna,Verona,Napoli schnaps-web
+#
+# Each bot left out saves its memory and its warm-up at start.
 
 ARG PYTHON=3.14
 
@@ -64,7 +77,8 @@ COPY --from=client /src/dist /app/client/dist
 
 # The site's settings (server/schnaps_web/config.py), as decided in
 # docs/hosting-options.md section 8: at most 8 tables,
-# at most 10 logins or registrations per address and minute.
+# at most 10 logins or registrations per address and minute; the bots
+# offered: Bologna and Verona (see the top of this file).
 ENV PYTHONPATH=/app/server:/opt/open_spiel:/opt/open_spiel/build/python \
     PYTHONUNBUFFERED=1 \
     JAX_PLATFORMS=cpu \
@@ -72,6 +86,7 @@ ENV PYTHONPATH=/app/server:/opt/open_spiel:/opt/open_spiel/build/python \
     SCHNAPS_WEB_PORT=8000 \
     SCHNAPS_WEB_MAX_TABLES=8 \
     SCHNAPS_WEB_LOGIN_RATE=10 \
+    SCHNAPS_WEB_BOTS=basic,2a \
     SCHNAPS_WEB_DB_DIR=/data/db
 
 USER schnaps

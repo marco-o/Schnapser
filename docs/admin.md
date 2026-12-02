@@ -1,12 +1,13 @@
 # The admin account
 
-The account named `admin` has four extra powers, available in the lobby
+The account named `admin` has five extra powers, available in the lobby
 once logged in as `admin`:
 
 - **Download / Upload…** the whole database (under the admin's name).
 - **Reset a password…** of any other account (under the admin's name).
 - **All cards** on each table: the table read-only with every hand face up.
 - **Close table** on each table: closes it for everyone at it.
+- **Show the ratings to players**: hides or shows the ratings.
 
 Nobody can register `admin` from the site. You create it, or reset its
 password, with a command on the machine that runs the site.
@@ -73,6 +74,18 @@ left stays in the lobby. **Close table** next to any table (after a
 confirmation) closes it for everyone: the players and spectators see it
 closed, its bots stop, and it leaves the lobby. A set not finished is not
 rated. (`DELETE /api/admin/tables/<id>` with the admin's key.)
+
+## Hiding the ratings
+
+Untick **Show the ratings to players** (under the admin's name) and the
+players no longer see any rating: the Ratings list is gone from the lobby,
+and the pair ratings on the tables and the rating change at the end of a
+set disappear. Sets are still rated meanwhile, so ticking it again shows
+the ratings as if they had never been hidden. The admin keeps seeing the
+Ratings list, marked as hidden. The switch is stored in the database
+(`settings` table), so it survives restarts and travels with a database
+download. (`PUT /api/admin/settings {"showRatings": false}` with the
+admin's key; `GET /api/settings` reads it.)
 
 ## Backups on the server
 

@@ -219,6 +219,7 @@ def make_bots(
     *,
     include_random: bool = False,
     search_samples: int = 50,
+    only: str = "",
 ) -> dict:
   """The bot catalog: {name: Bot}.
 
@@ -231,6 +232,10 @@ def make_bots(
     include_random: also offer the random bot.
     search_samples: deals Napoli samples per card-play decision (0 leaves
       Napoli out).
+    only: the bots to offer, comma separated, by name or label, any case
+      ("basic,2a", "Bologna, Verona"; settings.bots); only those are
+      loaded. Empty: all of the above. ValueError for a name that is no
+      bot, or one whose model is not built.
 
   Returns:
     The catalog.
@@ -238,18 +243,63 @@ def make_bots(
   # pylint: disable-next=g-import-not-at-top
   from open_spiel.python.scale.ckpt import artifact
 
+  wanted = parse_bot_list(only)
+
+  def offered(name):
+    return wanted is None or name in wanted
+
   def neural(model_dir, name):
     return NeuralBot(model_dir, name=name, label=rating.bot_label(name))
 
-  bots = {"basic": neural(basic_model_dir, "basic")}
-  if large_model_dir and artifact.exists(large_model_dir, 0):
+  def built(model_dir):
+    return bool(model_dir) and artifact.exists(model_dir, 0)
+
+  if wanted is not None:
+    dirs = {"large": large_model_dir, "2a": mixed_model_dir}
+    missing = [n for n, d in dirs.items() if n in wanted and not built(d)]
+    if "napoli" in wanted and search_samples <= 0:
+      missing.append("napoli (search_samples is 0)")
+    if missing:
+      raise ValueError(f"bots asked for but not available: {', '.join(missing)}")
+
+  bots = {}
+  # Napoli bids as Bologna, so Bologna loads for it even when not offered.
+  basic = None
+  if offered("basic") or (offered("napoli") and search_samples > 0):
+    basic = neural(basic_model_dir, "basic")
+  if offered("basic"):
+    bots["basic"] = basic
+  if offered("large") and built(large_model_dir):
     bots["large"] = neural(large_model_dir, "large")
-  if mixed_model_dir and artifact.exists(mixed_model_dir, 0):
+  if offered("2a") and built(mixed_model_dir):
     bots["2a"] = neural(mixed_model_dir, "2a")
-  if search_samples > 0:
+  if offered("napoli") and search_samples > 0:
     bots["napoli"] = SearchBot(
-        bots["basic"], search_samples, label=rating.bot_label("napoli")
+        basic, search_samples, label=rating.bot_label("napoli")
     )
   if include_random:
     bots["random"] = RandomBot()
   return bots
+
+
+#: The bots make_bots knows, by name.
+KNOWN_BOTS = ("basic", "large", "2a", "napoli")
+
+
+def parse_bot_list(text: str) -> Optional[set]:
+  """The bot names in "basic, Verona, ..." (names or labels, any case), or
+  None for an empty list (every bot). ValueError for an unknown one."""
+  by_key = {n: n for n in KNOWN_BOTS}
+  by_key.update({rating.bot_label(n).lower(): n for n in KNOWN_BOTS})
+  names = set()
+  for part in text.split(","):
+    key = part.strip().lower()
+    if not key:
+      continue
+    if key not in by_key:
+      raise ValueError(
+          f"unknown bot {part.strip()!r}: use one of "
+          + ", ".join(f"{n} ({rating.bot_label(n)})" for n in KNOWN_BOTS)
+      )
+    names.add(by_key[key])
+  return names or None

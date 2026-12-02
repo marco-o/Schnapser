@@ -20,6 +20,9 @@ services:
     init: true
     environment:
       FORWARDED_ALLOW_IPS: "*"
+      # The bots offered (the image's default: Bologna and Verona); any of
+      # basic/Bologna, large/Firenze, 2a/Verona, napoli/Napoli.
+      SCHNAPS_WEB_BOTS: ${SCHNAPS_BOTS:-basic,2a}
     volumes:
       - ./data:/data                # data/db/schnaps.db, data/db/backups/
     mem_limit: 3g

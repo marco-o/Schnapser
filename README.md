@@ -32,9 +32,10 @@ say who you are (an account, or a guest nickname), and then:
 - **Where you see it:** the lobby's **Ratings** list (best first, won–lost
   sets, "Only my pairs"), each table's pair ratings in the lobby and on the
   scoreboard, and the change ("600 → 616 (+16)") or why a set wasn't rated
-  in the result when a set ends.
+  in the result when a set ends. The admin can hide all of this from the
+  players (sets are still rated meanwhile; `docs/admin.md`).
 - **The database** is one SQLite file, `data/db/schnaps.db` (not in git),
-  with four tables: `users` (usernames, salted PBKDF2 password hashes),
+  with five tables: `settings` (the admin's switches), `users` (usernames, salted PBKDF2 password hashes),
   `device_keys` (hashes of the device keys), `pairs` (each pair's rating
   and won–lost) and `sets`, one row per finished set: the table, the match,
   the four players, every deal of the set, the winner and the rating
@@ -224,7 +225,9 @@ offers 2a only when that folder is built.
 Settings are environment variables `SCHNAPS_WEB_<NAME>`, for example
 `SCHNAPS_WEB_BOT_DELAY=0.5` (seconds before each bot move),
 `SCHNAPS_WEB_DEAL_PAUSE=5` or `SCHNAPS_WEB_PORT=8000`. The full list is in
-`server/schnaps_web/config.py`. `SCHNAPS_WEB_LOGIN_RATE=10` allows at most
+`server/schnaps_web/config.py`. `SCHNAPS_WEB_BOTS=basic,2a` (names or
+labels: `Bologna,Verona`) offers and loads only those bots; unset, every
+built one (the Docker image sets Bologna and Verona). `SCHNAPS_WEB_LOGIN_RATE=10` allows at most
 10 logins or registrations per address in any minute (more get "too many
 attempts"); it is off (0) unless set, as on the LAN.
 

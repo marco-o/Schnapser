@@ -14,6 +14,9 @@ empty: an in-memory database, for tests). Tables:
                when, the table, the match id, the four players, every deal
                of the set, the winner and the rating change. It is the
                history: the pairs can be rebuilt from it (Db.rebuild_ratings).
+  settings     key (primary key), value (JSON): the site settings the
+               admin changes (SETTING_DEFAULTS: show_ratings); may be
+               missing from an uploaded older database.
 
 Accounts: a username and a password (PBKDF2-SHA256, salted). Registering
 or logging in gives the browser a device key, a long random token; the
@@ -110,7 +113,18 @@ CREATE TABLE IF NOT EXISTS sets (
   entry      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sets_time ON sets(time);
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 """
+
+#: Tables an uploaded database may lack (older sites had none): they are
+#: created empty, so their defaults apply.
+OPTIONAL_TABLES = frozenset({"settings"})
+
+#: The site settings the admin changes (Db.settings): name -> default.
+SETTING_DEFAULTS = {"show_ratings": True}
 
 
 class AccountError(ValueError):
@@ -443,7 +457,8 @@ class Db:
         want = _columns(ref)
         ref.close()
         for table, cols in want.items():
-          if table.startswith("sqlite_"):
+          if table.startswith("sqlite_") or (
+              table in OPTIONAL_TABLES and table not in have):
             continue
           missing = cols - have.get(table, set())
           if missing:
@@ -492,6 +507,33 @@ class Db:
       finally:
         src.close()
     return {**counts, "backup": backup}
+
+  # -- site settings ----------------------------------------------------------
+
+  def settings(self) -> dict:
+    """{name: value} of every site setting (SETTING_DEFAULTS where unset)."""
+    with self._lock:
+      rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
+    stored = {r["key"]: json.loads(r["value"]) for r in rows}
+    return {k: stored.get(k, d) for k, d in SETTING_DEFAULTS.items()}
+
+  def set_setting(self, name: str, value: Any) -> None:
+    """Stores a site setting; KeyError for an unknown name, TypeError for a
+    value whose type differs from the default's."""
+    default = SETTING_DEFAULTS[name]
+    if type(value) is not type(default):
+      raise TypeError(f"{name} takes a {type(default).__name__}")
+    with self._lock, self._conn:
+      self._conn.execute(
+          "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+          (name, json.dumps(value)),
+      )
+
+  @property
+  def show_ratings(self) -> bool:
+    """Whether players see ratings (the admin's switch; they are kept and
+    updated either way)."""
+    return self.settings()["show_ratings"]
 
   def _new_key(self, lower: str) -> str:
     key = secrets.token_urlsafe(24)
