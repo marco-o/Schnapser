@@ -548,8 +548,11 @@ class Table:
         return  # no loop (plain unit use): nothing to drive
       self._task = loop.create_task(self._drive())
 
-  def close(self, token: Optional[str]) -> None:
-    self._require_creator(token)
+  def close(self, token: Optional[str], *, by_admin: bool = False) -> None:
+    """Closes the table for everyone: its creator, or the admin (`by_admin`,
+    checked by the caller), e.g. for a table left open by players gone."""
+    if not by_admin:
+      self._require_creator(token)
     self.closed = True
     self.phase = "closed"
     self._changed()

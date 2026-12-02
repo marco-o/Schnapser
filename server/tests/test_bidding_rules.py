@@ -13,15 +13,20 @@ BAUERN = bidding.call_action(3)
 AS = 4  # rank Unter..As = 0..4; card = suit * 5 + rank
 
 
-def _info(seat, trump, cards, declarer=0):
+def _info(seat, trump, cards, declarer=0, contract=0, flecks=0, need=None):
   hand = np.zeros((1, 20), bool)
   hand[0, list(cards)] = True
-  return {
+  info = {
       "seat": jnp.asarray([seat], jnp.int32),
       "declarer": jnp.asarray([declarer], jnp.int32),
       "trump": jnp.asarray([trump], jnp.int32),
       "hand": jnp.asarray(hand),
+      "contract": jnp.asarray([contract], jnp.int32),
+      "flecks": jnp.asarray([flecks], jnp.int32),
   }
+  if need is not None:  # (seats 0/2, seats 1/3)
+    info["set_need"] = jnp.asarray([need], jnp.int32)
+  return info
 
 
 def _legal(*actions):
@@ -68,3 +73,85 @@ def test_illegal_bids_stay_illegal():
   legal = _legal(PASS)
   got = bidding.allowed_bids(_info(0, 0, WITH_AS), legal)
   assert np.array_equal(np.asarray(got), np.asarray(legal))
+
+
+ZEHN = 3
+#: Herz trump: a defender's hands (suit 0 = trump, suit 1 Caro, 2 Pik, 3 Kreuz).
+NO_STOPPER = (0 * 5 + 0, 1 * 5 + 4, 1 * 5 + 3, 2 * 5 + 4, 3 * 5 + 4)  # 1 trump
+TWO_SMALL = (0 * 5 + 0, 0 * 5 + 1, 1 * 5 + 4, 2 * 5 + 4, 3 * 5 + 4)  # Unter, Ober
+TWO_WITH_ZEHN = (0 * 5 + 0, 0 * 5 + ZEHN, 1 * 5 + 4, 2 * 5 + 4, 3 * 5 + 4)
+THREE = (0 * 5 + 0, 0 * 5 + 1, 0 * 5 + 2, 2 * 5 + 4, 3 * 5 + 4)
+LOMT_C, BAUERN_C = 2, 3
+FLECKABLE = _legal(PASS, FLECK)
+
+
+def _may_fleck(seat, cards, contract, need=None, flecks=0, declarer=0):
+  info = _info(seat, 0, cards, declarer=declarer, contract=contract,
+               flecks=flecks, need=need)
+  return bool(bidding.allowed_bids(info, FLECKABLE)[0, FLECK])
+
+
+@pytest.mark.parametrize("cards", [NO_STOPPER, THREE])
+def test_defenders_fleck_a_lomt_only_when_it_cannot_cost_the_set(cards):
+  # Seat 1 defends against seat 0's Lomt (worth 9).
+  assert not _may_fleck(1, cards, LOMT_C)  # no set known
+  assert not _may_fleck(1, cards, LOMT_C, need=(10, 20))
+  assert _may_fleck(1, cards, LOMT_C, need=(9, 20))
+  assert _may_fleck(1, cards, LOMT_C, need=(3, 31))
+
+
+def test_defenders_fleck_a_bauern_with_a_trump_stopper_or_when_set_free():
+  far = (13, 20)  # the declarer's pair needs more than 12
+  assert not _may_fleck(1, NO_STOPPER, BAUERN_C, need=far)
+  assert not _may_fleck(1, TWO_SMALL, BAUERN_C, need=far)
+  assert _may_fleck(1, TWO_WITH_ZEHN, BAUERN_C, need=far)
+  assert _may_fleck(1, THREE, BAUERN_C, need=far)
+  assert _may_fleck(1, THREE, BAUERN_C)  # no set known: the trumps still count
+  assert _may_fleck(1, NO_STOPPER, BAUERN_C, need=(12, 20))
+
+
+def test_the_declarers_pair_and_other_contracts_are_left_to_the_rule():
+  far = (31, 31)
+  for seat in (0, 2):  # the declarer and its partner flecking back
+    assert _may_fleck(seat, NO_STOPPER, LOMT_C, need=far, flecks=1)
+    assert _may_fleck(seat, NO_STOPPER, BAUERN_C, need=far, flecks=1)
+  assert _may_fleck(1, NO_STOPPER, 0, need=far)  # Normal game
+  assert _may_fleck(1, NO_STOPPER, 1, need=far)  # Schnapser
+  # The declarer on seat 1: seats 0 and 2 defend.
+  assert not _may_fleck(0, NO_STOPPER, LOMT_C, need=(31, 31), declarer=1)
+  assert _may_fleck(0, NO_STOPPER, LOMT_C, need=(31, 9), declarer=1)
+
+
+def _normal_info(seat, flecks, last_actor):
+  return {
+      "seat": jnp.asarray([seat], jnp.int32),
+      "flecks": jnp.asarray([flecks], jnp.int32),
+      "last_actor": jnp.asarray([last_actor], jnp.int32),
+  }
+
+
+def test_a_normal_fleck_is_judged_per_single_deal():
+  rule = bidding.make_rule("set_aware", {"refleck_shift": 0.0, "refleck_scale": 1.0})
+  per = lambda *a: float(rule.normal_per_deal(_normal_info(*a[:3]), jnp.asarray([a[3]]))[0])  # noqa: E731
+  assert per(1, 0, 0, 1.6) == pytest.approx(1.6)
+  # After the other pair's fleck, the doubled 1.6 is 0.8 per deal (it used
+  # to pass the 1.5 bar).
+  assert per(0, 1, 1, 1.6) == pytest.approx(0.8)
+
+
+def test_a_fleck_back_judges_the_corrected_estimate():
+  rule = bidding.make_rule("set_aware", {"refleck_shift": -2.0, "refleck_scale": 0.5})
+  v = jnp.asarray([4.0])  # 2 per single deal, after one fleck
+  # The other pair (seat 1) flecked: -2 + 0.5 * 2 = -1.
+  assert float(rule.normal_per_deal(_normal_info(0, 1, 1), v)[0]) == pytest.approx(-1.0)
+  # Partner's fleck (seat 2, same pair) is not corrected.
+  assert float(rule.normal_per_deal(_normal_info(0, 1, 2), v)[0]) == pytest.approx(2.0)
+  assert rule.kwargs()["refleck_shift"] == -2.0
+
+
+def test_the_bots_rule_never_flecks_back_on_a_middling_normal_game():
+  rule = bidding.make_rule("set_aware")
+  info = _normal_info(0, 1, 1)
+  for single in (0.5, 1.5, 2.5):
+    got = float(rule.normal_per_deal(info, jnp.asarray([2.0 * single]))[0])
+    assert got < rule.normal_fleck_min

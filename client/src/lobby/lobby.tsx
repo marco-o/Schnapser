@@ -135,6 +135,14 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
       go(`/table/${table.id}`);
     });
 
+  /** The admin closes a table (one left open forever, say), after asking. */
+  const closeAsAdmin = (table: TableSummary) =>
+    run(async () => {
+      if (!who || !window.confirm(tr('adminCloseTableConfirm', {name: table.name}))) return;
+      await api.closeTableAsAdmin(who.key, table.id);
+      setTables(ts => (ts ? ts.filter(x => x.id !== table.id) : ts));
+    });
+
   return (
     <main className="site-page">
       <h1 className="site-title">
@@ -268,6 +276,15 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
                       onClick={() => go(`/watch/${t.id}`)}
                     >
                       {tr('adminAllCards')}
+                    </button>
+                  )}
+                  {who && isAdmin(who.username) && (
+                    <button
+                      type="button"
+                      className="button button--small"
+                      onClick={() => closeAsAdmin(t)}
+                    >
+                      {tr('closeTable')}
                     </button>
                   )}
                 </li>

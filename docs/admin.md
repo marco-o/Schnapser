@@ -1,11 +1,12 @@
 # The admin account
 
-The account named `admin` has three extra powers, available in the lobby
+The account named `admin` has four extra powers, available in the lobby
 once logged in as `admin`:
 
 - **Download / Upload…** the whole database (under the admin's name).
 - **Reset a password…** of any other account (under the admin's name).
 - **All cards** on each table: the table read-only with every hand face up.
+- **Close table** on each table: closes it for everyone at it.
 
 Nobody can register `admin` from the site. You create it, or reset its
 password, with a command on the machine that runs the site.
@@ -64,6 +65,14 @@ password can't be reset this way; use `set_admin` for it.
 up, read-only (no seat, no moves). Only the admin's login unlocks it; anyone
 else opening that address sees the normal spectator view. An admin who also
 plays could peek this way, so keep the admin account with someone trusted.
+
+## Closing a table
+
+Tables stay open until their creator closes them, so a table whose players
+left stays in the lobby. **Close table** next to any table (after a
+confirmation) closes it for everyone: the players and spectators see it
+closed, its bots stop, and it leaves the lobby. A set not finished is not
+rated. (`DELETE /api/admin/tables/<id>` with the admin's key.)
 
 ## Backups on the server
 

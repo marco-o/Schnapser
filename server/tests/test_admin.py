@@ -221,3 +221,28 @@ def test_the_password_reset_api(tmp_path):
     assert c.post("/api/login", json={"username": "Anna", "password": new}).status_code == 200
     assert c.post("/api/admin/users/nobody/password", headers=akey).status_code == 400
     assert c.post("/api/admin/users/admin/password", headers=akey).status_code == 400
+
+
+def test_the_admin_closes_any_table(tmp_path):
+  db_lib.Db(str(tmp_path)).set_admin_password(PASSWORD)
+  with testclient.TestClient(app_lib.create_app(_settings(tmp_path), _bots())) as c:
+    akey = {"X-User-Key": c.post(
+        "/api/login", json={"username": "admin", "password": PASSWORD}).json()["key"]}
+    anna = c.post("/api/accounts", json={"username": "Anna", "password": "secret"})
+    ukey = {"X-User-Key": anna.json()["key"]}
+    # A guest's table, left open; the admin is not at it.
+    made = c.post("/api/tables", json={"name": "Forever", "player": "Gast", "seat": 0})
+    tid = made.json()["id"]
+    url = f"/api/admin/tables/{tid}"
+
+    assert c.delete(url).status_code == 401
+    assert c.delete(url, headers=ukey).status_code == 403
+    assert c.delete(url, headers={"X-User-Key": "unknown"}).status_code == 401
+    assert [t["id"] for t in c.get("/api/tables").json()] == [tid]
+
+    with c.websocket_connect(f"/ws/tables/{tid}?token={made.json()['token']}") as ws:
+      assert ws.receive_json()["phase"] != "closed"
+      assert c.delete(url, headers=akey).status_code == 200
+      assert ws.receive_json()["phase"] == "closed"  # the player is told
+    assert c.get("/api/tables").json() == []
+    assert c.delete(url, headers=akey).status_code == 404

@@ -119,6 +119,18 @@ say who you are (an account, or a guest nickname), and then:
   the points that still count for the set. It flecks only when the fleck
   can't cost the set (the other side needs no more points than the contract
   is worth, e.g. 9 or less against a Lomt), or when it's at least 75% sure.
+- **Never a fleck against a Lomt or a Bauern**, unless it can't cost the
+  set (the declarer's pair needs 9 or less against a Lomt, 12 or less
+  against a Bauern). Against a Bauern a bot also flecks with 3 trumps, or
+  2 trumps one of which is the trump Zehn (the declarer holds the trump As;
+  once it falls the Zehn takes a trick). The declarer's pair flecking back
+  keeps the rule above.
+- **A fleck in a Normal game** needs an expected 1.5 points per single
+  deal. **Flecking back** after the other pair's fleck is judged with a
+  corrected estimate: their fleck says their hands are good, which the bot's
+  own estimate can't know. The correction comes from deals the bots played
+  (`scripts/fleck_calibration.py`): when the other pair had flecked, the
+  bots lost far more than their estimates said.
 - **Between deals:** the result shows for 5 seconds, then the next deal
   starts.
 - **Disconnects:** the table waits for the player to come back. Reloading
@@ -127,6 +139,10 @@ say who you are (an account, or a guest nickname), and then:
 Your seat is protected by a private token kept in your browser (an
 account only decides which name you sit down with). Nobody, including
 spectators, can see another player's cards, except the admin.
+
+**The admin closes tables.** Logged in as `admin`, each table in the
+lobby has a **Close table** button: it closes the table for everyone at it
+(a table its players left open, say).
 
 **The admin's all-cards view.** Logged in as `admin`, each table in the
 lobby has an **All cards** button: it opens the table read-only

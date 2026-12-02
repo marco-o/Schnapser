@@ -50,9 +50,11 @@ first:
     flecking only when it cannot cost the set or the bot is very sure
     (SetAwareRule).
 
-Hard rules. `allowed_bids` removes two calls before any rule chooses: no
-Schnapser over the other partnership's contract, and no Bauern without the
-trump As. The players pass only the allowed bids to `estimate` and the rule.
+Hard rules. `allowed_bids` removes bids before any rule chooses: no
+Schnapser over the other partnership's contract, no Bauern without the
+trump As, and no defenders' fleck on a Lomt or a Bauern unless it cannot
+cost the set (or, on a Bauern, with a sure trump stopper). The players
+pass only the allowed bids to `estimate` and the rule.
 
 The set situation. `set_context(info)` reads an InfoState key "set_need"
 (i32[B, 2], points each partnership still needs, seats 0/2 first) when an
@@ -244,7 +246,16 @@ def allowed_bids(info: Mapping[str, jax.Array], legal: jax.Array) -> jax.Array:
     counts as the Caller's, seat 0): a fleck has the same best gain (6), and
     one trick taken by the other side does not lose it all;
   * no Bauern without the trump As: the As wins any trick it is played to,
-    so whoever else holds it takes a trick and the Bauern fails.
+    so whoever else holds it takes a trick and the Bauern fails;
+  * no fleck by the defenders on a Lomt or a Bauern unless it cannot cost
+    the set: the declarer's pair needs no more points than the contract is
+    worth now (9 for a Lomt), so losing it flecked hurts no more than
+    losing it plain. On a Bauern the defenders may also fleck with 3 or
+    more trumps, or 2 trumps one of which is the trump Zehn: the declarer
+    holds the trump As, so after it falls the Zehn wins a trick, and 3
+    trumps outlast the declarer's. Without the set situation (set_need)
+    only the Bauern trump holdings allow it. The declarer's pair flecking
+    back on its own contract is left to the rule.
 
   Args:
     info: the InfoStates, leaves [B, ...].
@@ -266,7 +277,39 @@ def allowed_bids(info: Mapping[str, jax.Array], legal: jax.Array) -> jax.Array:
   forbidden = (
       (acts == call_action(game.SCHNAPSER)) & theirs[:, None]
   ) | ((acts == call_action(game.BAUERN)) & ~has_as[:, None])
+  forbidden = forbidden | (
+      (acts == FLECK) & ~_defence_may_fleck(info, theirs, trump, hand)[:, None]
+  )
   return legal & ~forbidden
+
+
+#: The rank of the Zehn (Unter, Ober, Koenig, Zehn, As = 0..4).
+ZEHN = game.NUM_RANKS - 2
+
+
+def _defence_may_fleck(info, theirs, trump, hand) -> jax.Array:
+  """bool[B]: whether a fleck passes the Lomt / Bauern rule (allowed_bids).
+
+  True when the standing contract is neither, or the bidder is on the
+  declarer's side.
+  """
+  contract = jnp.asarray(info["contract"], jnp.int32)
+  lomt = contract == game.LOMT
+  bauern = contract == game.BAUERN
+  flecks = jnp.asarray(info["flecks"], jnp.int32)
+  points = jnp.asarray(game.CONTRACT_POINTS, jnp.int32)
+  worth = points[jnp.clip(contract, 0, len(game.CONTRACT_POINTS) - 1)] << flecks
+  s = set_context(info)
+  set_free = s.known & (s.their_need <= worth)
+  suit = jnp.clip(trump, 0, game.NUM_SUITS - 1)
+  trumps = hand.reshape(hand.shape[0], game.NUM_SUITS, game.NUM_RANKS)[
+      jnp.arange(hand.shape[0]), suit
+  ]
+  n_trumps = jnp.where(trump >= 0, trumps.sum(axis=-1), 0)
+  zehn = (trump >= 0) & trumps[:, ZEHN]
+  stopper = (n_trumps >= 3) | ((n_trumps == 2) & zehn)
+  restricted = theirs & (lomt | bauern)
+  return ~restricted | set_free | (bauern & stopper)
 
 
 class GreedyRule:
@@ -368,6 +411,18 @@ def set_win_table(deal_points=None, set_points: int = SET_POINTS) -> np.ndarray:
   return w
 
 
+#: The Normal game's estimate v after the other pair flecked is judged as
+#: REFLECK_SHIFT + REFLECK_SCALE * v per single deal (SetAwareRule): the
+#: least-squares line of the outcome per single deal against v >= 0 at the
+#: 1,248 such bids with v >= 0 in scripts/fleck_calibration.py's 20,480
+#: deals (Basic on all seats, 2026-12-01). There a bot whose own estimate
+#: said +1 point won 29% of those deals and lost 1.25 points on average;
+#: a first fleck's estimate was right (outcome ~ -0.14 + 1.06 v). With the
+#: 1.5-point bar, a fleck back needs v >= 4.6: in effect never.
+REFLECK_SHIFT = -2.16
+REFLECK_SCALE = 0.80
+
+
 class SetAwareRule:
   """Plays for the set: each bid is valued by the chance of winning the set.
 
@@ -390,7 +445,13 @@ class SetAwareRule:
     * it cannot cost the set: the side we bet against needs no more points
       than the contract is already worth, so it wins the set either way; or
     * our side is at least `fleck_sure` likely to win the contract.
-  A fleck on the Normal game needs an expected `normal_fleck_min` points.
+  A fleck on the Normal game needs an expected `normal_fleck_min` points
+  per single deal (the estimate divided by 2^flecks already made). A fleck
+  back, after the other pair flecked the Normal game, judges a corrected
+  estimate, refleck_shift + refleck_scale * v: the other pair's fleck says
+  their hands are good, which the bidder's own estimate v cannot know.
+  The defaults come from scripts/fleck_calibration.py (deals the Basic bot
+  bid and played; the outcome per single deal against v at flecks back).
   The estimates of a contract seen from the defence are less reliable (the
   contract networks never saw the hands people actually call), hence the
   caution. When values are points, calls must beat passing by `margin`
@@ -408,6 +469,8 @@ class SetAwareRule:
       normal_fleck_min: float = 1.5,
       margin: float = 0.0,
       value: str = "win",
+      refleck_shift: float = REFLECK_SHIFT,
+      refleck_scale: float = REFLECK_SCALE,
   ):
     if value not in ("win", "points"):
       raise ValueError(
@@ -417,6 +480,8 @@ class SetAwareRule:
     self.normal_fleck_min = float(normal_fleck_min)
     self.margin = float(margin)
     self.value = value
+    self.refleck_shift = float(refleck_shift)
+    self.refleck_scale = float(refleck_scale)
     self._table = set_win_table()
     self._normal = _normal_shares(DEAL_POINTS)
 
@@ -426,7 +491,20 @@ class SetAwareRule:
         "normal_fleck_min": self.normal_fleck_min,
         "margin": self.margin,
         "value": self.value,
+        "refleck_shift": self.refleck_shift,
+        "refleck_scale": self.refleck_scale,
     }
+
+  def normal_per_deal(self, info, v_pass: jax.Array) -> jax.Array:
+    """f32[B]: the Normal game's estimate per single deal, as the fleck
+    judges it (class doc): v_pass / 2^flecks, corrected after the other
+    pair's fleck."""
+    flecks = jnp.asarray(info["flecks"], jnp.int32)
+    seat = jnp.asarray(info["seat"], jnp.int32)
+    last = jnp.asarray(info["last_actor"], jnp.int32)
+    v = v_pass / (2.0 ** flecks.astype(jnp.float32))
+    theirs = (flecks > 0) & (last % 2 != seat % 2)
+    return jnp.where(theirs, self.refleck_shift + self.refleck_scale * v, v)
 
   def win_value(self, ctx: BidContext) -> jax.Array:
     """f32[B, 39]: our pair's chance of winning the set after each bid."""
@@ -482,7 +560,9 @@ class SetAwareRule:
     called = stake_now > 0
     set_free = s.known & called & (s.their_need <= stake_now)
     sure = called & (q_now >= self.fleck_sure)
-    normal_ok = ~called & (est.value[:, PASS] >= self.normal_fleck_min)
+    normal_ok = ~called & (
+        self.normal_per_deal(ctx.info, est.value[:, PASS]) >= self.normal_fleck_min
+    )
     fleck_ok = set_free | sure | normal_ok
     allowed = _bid_mask(ctx.legal) & ((acts != FLECK) | fleck_ok[:, None])
     margin = jnp.where(in_points[:, None] & (acts > FLECK), self.margin, 0.0)

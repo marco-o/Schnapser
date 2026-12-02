@@ -146,6 +146,11 @@ export const STRINGS = {
     it: 'La nuova password di {name} (copiala e comunicala; non verrà più mostrata):',
   },
   adminAllCards: {en: 'All cards', de: 'Alle Karten', it: 'Tutte le carte'},
+  adminCloseTableConfirm: {
+    en: 'Close the table "{name}" for everyone at it?',
+    de: 'Den Tisch „{name}“ für alle daran schließen?',
+    it: 'Chiudere il tavolo "{name}" per tutti i presenti?',
+  },
   adminUploaded: {
     en: 'Database replaced: {users} users, {pairs} pairs, {sets} sets.',
     de: 'Datenbank ersetzt: {users} Benutzer, {pairs} Paare, {sets} Sätze.',

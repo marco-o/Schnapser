@@ -18,6 +18,8 @@ device's key in X-User-Key):
   GET    /api/admin/users                   (admin) [{username, created}]
   POST   /api/admin/users/{name}/password   (admin) a new random password for
          that account, its devices logged out -> {username, password}
+  DELETE /api/admin/tables/{id}             (admin) close any table, e.g. one
+         its players left open
   GET    /api/ratings                       the rated pairs, best first
   GET    /api/bots                          the bot catalog
   GET    /api/tables                        the lobby's tables
@@ -260,6 +262,16 @@ def create_app(
     admin_of(x_user_key)
     name, password = await asyncio.to_thread(guarded, db.reset_password, username)
     return {"username": name, "password": password}
+
+  @app.delete("/api/admin/tables/{table_id}")
+  async def admin_close_table(
+      table_id: str, x_user_key: Optional[str] = fastapi.Header(None)
+  ):
+    admin_of(x_user_key)
+    table = table_of(table_id)
+    table.close(None, by_admin=True)
+    print(f"Table {table.name!r} ({table_id}) closed by the admin", flush=True)
+    return {"ok": True}
 
   _add_ratings(app, db)
 

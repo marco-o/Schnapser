@@ -304,6 +304,9 @@ export const api = {
       null,
       key,
     ),
+  /** The admin: close any table (for everyone at it). */
+  closeTableAsAdmin: (key: string, id: string) =>
+    call('DELETE', `/api/admin/tables/${encodeURIComponent(id)}`, undefined, null, key),
   create: (name: string, who: Sitter, seat: number, lang: Lang) => {
     const s = sitter(who);
     return call<{id: string; token: string}>(
