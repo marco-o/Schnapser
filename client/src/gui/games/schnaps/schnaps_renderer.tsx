@@ -313,8 +313,11 @@ function MoveButtons({
   presentation,
   play,
   trump: dealTrump,
+  onFelt = false,
 }: Pick<SchnapsTableProps, 'presentation' | 'play'> & {
   readonly trump: Suit | null;
+  /** schnaps-web: drawn over the trick area (schnaps.css). */
+  readonly onFelt?: boolean;
 }): JSX.Element | null {
   const buttons = readHints(presentation, (hint, path) => {
     if (hint === null) return null;
@@ -337,7 +340,11 @@ function MoveButtons({
   });
   if (buttons.length === 0) return null;
   return (
-    <div className="schnaps-moves" role="group" aria-label={tr('moves')}>
+    <div
+      className={onFelt ? 'schnaps-moves schnaps-moves--felt' : 'schnaps-moves'}
+      role="group"
+      aria-label={tr('moves')}
+    >
       {buttons.map(({action, hint: {text: serverText, declared, chance}}) => {
         const name = actionText(lang, action, serverText, declared, dealTrump);
         // schnaps-web: a call's chance of success shows when above 20%.
@@ -380,6 +387,7 @@ export function SchnapsRenderer({
   const view = readSchnapsView(presentation.view);
   const bottom = frame.viewer.seat ?? bottomSeat;
   const playable = cardActions(presentation);
+  const calling = view.phase === 'trump' || view.phase === 'bidding';
   return (
     <div className="schnaps">
       <p className="schnaps-status" role="status">
@@ -398,8 +406,13 @@ export function SchnapsRenderer({
           />
         ))}
         <TrickArea view={view} bottom={bottom} />
+        {/* schnaps-web: the trump choice and the bids sit over the middle of
+            the felt (the empty trick), so nothing moves when they come and go. */}
+        {calling && (
+          <MoveButtons presentation={presentation} play={play} trump={view.trump} onFelt />
+        )}
       </div>
-      <MoveButtons presentation={presentation} play={play} trump={view.trump} />
+      {!calling && <MoveButtons presentation={presentation} play={play} trump={view.trump} />}
     </div>
   );
 }

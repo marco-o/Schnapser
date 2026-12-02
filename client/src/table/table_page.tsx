@@ -135,7 +135,23 @@ export function TablePage({
           )}
         </header>
 
-        <p className="site-rotate-hint">{tr('rotateHint')}</p>
+        <p className="site-rotate-hint">
+          {tr('rotateHint')}
+          {canLockLandscape() && (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="button button--small"
+                onClick={() => {
+                  lockLandscape().catch(() => {});
+                }}
+              >
+                {tr('landscapeButton')}
+              </button>
+            </>
+          )}
+        </p>
 
         {error && (
           <p className="site-error" role="alert">
@@ -504,4 +520,33 @@ function ScoreSheet({snapshot}: {readonly snapshot: TableSnapshot}): JSX.Element
       </table>
     </section>
   );
+}
+
+/** Screen orientation as browsers have it (lock() is missing from TS's DOM). */
+type LockableOrientation = ScreenOrientation & {
+  lock?: (orientation: 'landscape') => Promise<void>;
+};
+
+/**
+ * Whether this browser can turn the page sideways itself: full screen and an
+ * orientation lock (Chrome and the like on Android; not Safari on iPhone).
+ */
+function canLockLandscape(): boolean {
+  const orientation = screen.orientation as LockableOrientation | undefined;
+  return document.fullscreenEnabled && typeof orientation?.lock === 'function';
+}
+
+/**
+ * Full screen, held in landscape until full screen ends (Back, a swipe). If
+ * the browser refuses to turn, it leaves the full screen it just entered.
+ */
+async function lockLandscape(): Promise<void> {
+  const entered = !document.fullscreenElement;
+  if (entered) await document.documentElement.requestFullscreen({navigationUI: 'hide'});
+  try {
+    await (screen.orientation as LockableOrientation).lock?.('landscape');
+  } catch (e) {
+    if (entered && document.fullscreenElement) await document.exitFullscreen();
+    throw e;
+  }
 }

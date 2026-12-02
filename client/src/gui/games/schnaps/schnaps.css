@@ -260,6 +260,41 @@
 }
 
 /*
+  schnaps-web: the trump choice and the bids float over the trick area (an
+  absolutely placed grid child takes its grid area as its box), a little
+  wider than it, so the felt keeps its size when they come and go.
+*/
+.schnaps-table {
+  position: relative;
+}
+
+.schnaps-moves--felt {
+  position: absolute;
+  z-index: 3;
+  grid-area: trick;
+  inset: 0 -96px;
+  align-content: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.schnaps-moves--felt > .button {
+  box-shadow: 0 2px 8px var(--color-shadow);
+  pointer-events: auto;
+}
+
+/* The empty trick's caption would peek out from under them. */
+.schnaps-table:has(.schnaps-moves--felt) .schnaps-trick__caption {
+  visibility: hidden;
+}
+
+@container (width < 520px) {
+  .schnaps-moves--felt {
+    inset: 0;
+  }
+}
+
+/*
   schnaps-web: a phone held sideways (landscape, at most 500 px tall). The
   felt fills the screen under the page header and everything on it scales
   with --u, one unit per CSS pixel at 640 x 360 (the felt is then 640 x 328
@@ -291,6 +326,12 @@
     padding: calc(3 * var(--u)) calc(6 * var(--u));
     border-radius: 0;
     border-width: 0;
+  }
+
+  /* The call buttons are placed against the whole felt (below), not the
+     trick area. */
+  .schnaps-table {
+    position: static;
   }
 
   .schnaps-status {

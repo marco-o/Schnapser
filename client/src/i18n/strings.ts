@@ -243,6 +243,11 @@ export const STRINGS = {
     de: 'Dreh das Handy quer, dann siehst du den ganzen Tisch.',
     it: 'Gira il telefono in orizzontale per vedere tutto il tavolo.',
   },
+  landscapeButton: {
+    en: 'Full screen, sideways',
+    de: 'Vollbild, quer',
+    it: 'Schermo intero, orizzontale',
+  },
   startMatch: {en: 'Start match', de: 'Partie starten', it: 'Inizia la partita'},
   newMatch: {en: 'New match', de: 'Neue Partie', it: 'Nuova partita'},
   closeTableConfirm: {
