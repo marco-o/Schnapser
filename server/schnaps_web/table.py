@@ -366,7 +366,7 @@ class Table:
     if not isinstance(action, int):
       raise TableError("an action is an integer")
     try:
-      self.deal.apply(seat, action)
+      self.deal.apply(seat, action, by=self.seats[seat].name)
     except deal_lib.DealError as e:
       raise TableError(str(e)) from e
     self._changed()
@@ -418,9 +418,11 @@ class Table:
           "seat": self.deal.table_seat(t["seat"]),
           "text": t["text"],
       }
+    need_before = list(self.match.need)
     out = self.match.record(
         res["returns"], res["contract"], res["declarer"], res["flecks"], throw
     )
+    self._log_deal(out["deal"], need_before)
     self._set_lineups.add(self.lineup())
     self.last_result = {
         "deal": out["deal"].to_json(),
@@ -437,6 +439,25 @@ class Table:
     self.waiting.clear()
     self._next_deal_at = time.monotonic() + self._settings.deal_pause
     self._changed()
+
+  def _log_deal(self, result: match_lib.DealResult, need_before: list) -> None:
+    """Writes the finished deal to the deal log (db.Db.record_deal)."""
+    if self._db is None:
+      return
+    try:
+      self._db.record_deal({
+          "match": self._match_id,
+          "table": self.name,
+          "players": [
+              {"name": s.name, "kind": s.kind, "bot": s.bot}
+              for s in self.seats
+          ],
+          "needBefore": need_before,
+          **result.to_json(),
+          **self.deal.log(),
+      })
+    except Exception as e:  # pylint: disable=broad-except
+      print(f"The deal log failed: {e!r}", flush=True)  # never stop the game
 
   def _rate_set(self, set_number: int, winner: int) -> Optional[dict]:
     """Logs the set that just ended and rates it when it counts.
@@ -516,8 +537,11 @@ class Table:
         continue
       bot = self._bots[s.bot]
       moves = len(deal.state.history())
-      action = await asyncio.to_thread(
-          bot.choose, deal.state.clone(), deal.game_seat(seat), self.set_need()
+      explain = getattr(bot, "choose_explained", None)
+      if explain is None:
+        explain = lambda *a, bot=bot: (bot.choose(*a), None)  # noqa: E731
+      action, why = await asyncio.to_thread(
+          explain, deal.state.clone(), deal.game_seat(seat), self.set_need()
       )
       if (
           self.deal is not deal
@@ -527,7 +551,7 @@ class Table:
         continue  # the table moved on meanwhile (a move, a throw)
       if self.seats[seat].kind != "bot":
         continue
-      deal.apply(seat, action)
+      deal.apply(seat, action, by=f"bot {s.bot}", why=why)
       self._changed()
 
   async def _judge_fleck(self, deal: deal_lib.Deal, seat: int) -> None:

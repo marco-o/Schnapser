@@ -52,7 +52,7 @@ first:
 
 Hard rules. `allowed_bids` removes bids before any rule chooses: no
 Schnapser over the other partnership's contract, no Bauern without the
-trump As, and no defenders' fleck on a Lomt or a Bauern unless it cannot
+trump As, no Lomt without an As, and no defenders' fleck on a Lomt or a Bauern unless it cannot
 cost the set (or, on a Bauern, with a sure trump stopper). The players
 pass only the allowed bids to `estimate` and the rule.
 
@@ -247,6 +247,10 @@ def allowed_bids(info: Mapping[str, jax.Array], legal: jax.Array) -> jax.Array:
     one trick taken by the other side does not lose it all;
   * no Bauern without the trump As: the As wins any trick it is played to,
     so whoever else holds it takes a trick and the Bauern fails;
+  * no Lomt without an As: there is no trump and everyone must follow suit
+    and beat the card led if they can, so the holder of the As of the
+    suit the declarer leads takes the first trick. (Verona once called one
+    over its partner's flecked Schnapser, a sure 9 lost for a likely 12.)
   * no fleck by the defenders on a Lomt or a Bauern unless it cannot cost
     the set: the declarer's pair needs no more points than the contract is
     worth now (9 for a Lomt), so losing it flecked hurts no more than
@@ -273,10 +277,14 @@ def allowed_bids(info: Mapping[str, jax.Array], legal: jax.Array) -> jax.Array:
       game.NUM_RANKS - 1
   )
   has_as = (trump >= 0) & hand[rows, trump_as]
+  aces = jnp.arange(game.NUM_SUITS) * game.NUM_RANKS + (game.NUM_RANKS - 1)
+  any_as = hand[:, aces].any(axis=-1)
   acts = jnp.arange(NUM_ACTIONS)
   forbidden = (
-      (acts == call_action(game.SCHNAPSER)) & theirs[:, None]
-  ) | ((acts == call_action(game.BAUERN)) & ~has_as[:, None])
+      ((acts == call_action(game.SCHNAPSER)) & theirs[:, None])
+      | ((acts == call_action(game.BAUERN)) & ~has_as[:, None])
+      | ((acts == call_action(game.LOMT)) & ~any_as[:, None])
+  )
   forbidden = forbidden | (
       (acts == FLECK) & ~_defence_may_fleck(info, theirs, trump, hand)[:, None]
   )

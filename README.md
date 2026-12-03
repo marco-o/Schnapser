@@ -35,7 +35,9 @@ say who you are (an account, or a guest nickname), and then:
   in the result when a set ends. The admin can hide all of this from the
   players (sets are still rated meanwhile; `docs/admin.md`).
 - **The database** is one SQLite file, `data/db/schnaps.db` (not in git),
-  with five tables: `settings` (the admin's switches), `users` (usernames, salted PBKDF2 password hashes),
+  with six tables: `settings` (the admin's switches), `deals` (the deal
+  log: every deal's hands, moves and the bots' bid values, for looking
+  into their choices; `docs/admin.md`), `users` (usernames, salted PBKDF2 password hashes),
   `device_keys` (hashes of the device keys), `pairs` (each pair's rating
   and won–lost) and `sets`, one row per finished set: the table, the match,
   the four players, every deal of the set, the winner and the rating
@@ -126,6 +128,9 @@ say who you are (an account, or a guest nickname), and then:
   the points that still count for the set. It flecks only when the fleck
   can't cost the set (the other side needs no more points than the contract
   is worth, e.g. 9 or less against a Lomt), or when it's at least 75% sure.
+- **Never a Lomt without an As** (nor a Bauern without the trump As):
+  whatever the declarer leads, whoever holds that suit's As must beat it,
+  so the first trick is lost.
 - **Never a fleck against a Lomt or a Bauern**, unless it can't cost the
   set (the declarer's pair needs 9 or less against a Lomt, 12 or less
   against a Bauern). Against a Bauern a bot also flecks with 3 trumps, or

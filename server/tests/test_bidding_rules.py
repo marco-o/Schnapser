@@ -1,4 +1,4 @@
-"""schnaps_web.game.bidding.allowed_bids: the bots' two hard bidding rules."""
+"""schnaps_web.game.bidding.allowed_bids: the bots' hard bidding rules."""
 
 import jax.numpy as jnp
 import numpy as np
@@ -59,6 +59,16 @@ def test_bauern_needs_the_trump_as(trump):
   assert np.array_equal(
       np.asarray(without[0]), np.asarray(ALL[0]).copy() & (np.arange(39) != BAUERN)
   )
+
+
+@pytest.mark.parametrize("suit", range(4))
+def test_lomt_needs_an_as_of_any_suit(suit):
+  one_as = (suit * 5 + AS, (suit + 1) % 4 * 5 + 3, (suit + 2) % 4 * 5 + 2, 1, 6)
+  no_as = (3, 2, 1 * 5 + 3, 2 * 5 + 3, 3 * 5 + 3)  # every Zehn and more
+  assert bool(bidding.allowed_bids(_info(1, 0, set(one_as)), ALL)[0, LOMT])
+  without = bidding.allowed_bids(_info(1, 0, no_as), ALL)
+  assert not bool(without[0, LOMT])
+  assert bool(without[0, PASS]) and bool(without[0, FLECK])
 
 
 def test_the_set_rule_plays_for_the_set_win():

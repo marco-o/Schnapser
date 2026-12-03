@@ -412,6 +412,17 @@ def action_text(state: pyspiel.State, action: int) -> str:
   return _action_text(state, action)
 
 
+def parse(state: pyspiel.State) -> "_Parsed":
+  """schnaps-web: the state's text read into fields (phase, trump, hands
+  by game seat, contract, trick, score)."""
+  return _Parsed(str(state))
+
+
+def suit_name(suit: int) -> str:
+  """schnaps-web: the suit's German name ("Herz")."""
+  return _SUIT_NAMES[suit]
+
+
 def contract_of(state: pyspiel.State) -> Optional[tuple[str, int, int]]:
   """(name, declarer game seat, flecks) once bidding has started, else None."""
   return _Parsed(str(state)).contract

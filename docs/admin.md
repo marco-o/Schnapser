@@ -87,6 +87,46 @@ Ratings list, marked as hidden. The switch is stored in the database
 download. (`PUT /api/admin/settings {"showRatings": false}` with the
 admin's key; `GET /api/settings` reads it.)
 
+## The deal log: why did a bot do that?
+
+Every finished deal is logged in the database (`deals` table), whether or
+not its set ends, with:
+- each seat's five cards and the trump,
+- every move in order, and who made it,
+- for each bot bid, the value the bot gave every bid it could make
+  (expected points for its pair),
+- for a human's Fleck in a Normal game, the bots' estimate of their pair
+  winning it.
+
+The newest 20,000 deals are kept. Print them with:
+
+```bash
+python -m schnaps_web.tools.deals --contract Lomt --last 5
+```
+
+`--table NAME` and `--bot Verona` filter, `--cards` adds the card play
+trick by trick, `--json` prints the raw entries. On the server:
+
+```bash
+docker compose exec schnaps python -m schnaps_web.tools.deals --bot Verona
+```
+
+An entry looks like this (hands as rank + suit: A Z K O U, h c p k):
+
+```
+2026-12-02T21:42:15Z  'Log test'  set 2  deal 18
+  Schnapser by Rubeus (Verona): Rubeus & Horace won 6  (needed 31/25 before)
+  trump Pik, dealer Gast
+    Gast              Zc Kc Zp Ak Kk
+    Rubeus (Verona)   Ac Ap Op Up Ok
+    ...
+    Rubeus (Verona)   Schnapser   [Pass +2.66, Schnapser +4.54, Lomt -6.36, Bauern -8.16]
+```
+
+The bid the bot chose is the one its rule preferred among those values
+(with the set in mind, so not always the highest). Deals played before
+this log existed aren't in it.
+
 ## Backups on the server
 
 `deploy/backup.sh` copies the database every night to

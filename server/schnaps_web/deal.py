@@ -109,12 +109,20 @@ class Deal:
     # The chance the seat to move wins the Normal game it may fleck, by
     # moves played (table.py asks a bot; None: nothing to show).
     self.fleck_chance: dict[int, Optional[float]] = {}
+    # For the deal log (log()): the hands as dealt (game seats) once the
+    # bidding starts, and every move.
+    self.hands_dealt: Optional[list[list[int]]] = None
+    self.moves: list[dict] = []
     self._deal_chance()
 
   def _deal_chance(self) -> None:
     while self.state.is_chance_node():
       actions, probs = zip(*self.state.chance_outcomes())
       self.state.apply_action(self._rng.choices(actions, probs)[0])
+    if self.hands_dealt is None:
+      parsed = view.parse(self.state)
+      if all(len(h) == 5 for h in parsed.hands):
+        self.hands_dealt = [list(h) for h in parsed.hands]
 
   @property
   def is_over(self) -> bool:
@@ -132,12 +140,17 @@ class Deal:
       return None
     return self.table_seat(self.state.current_player())
 
-  def apply(self, seat: int, action: int) -> str:
+  def apply(
+      self, seat: int, action: int, by: str = "", why: Optional[dict] = None
+  ) -> str:
     """Plays `seat`'s move.
 
     Args:
       seat: the table seat.
       action: the action id.
+      by: who made it, for the deal log ("Anna", "bot 2a").
+      why: a bot's reasons, for the deal log (bots.NeuralBot
+        .choose_explained).
 
     Returns:
       The move as the log names it, e.g. "Lomt".
@@ -153,9 +166,35 @@ class Deal:
     if action not in self.state.legal_actions():
       raise DealError(f"action {action} is not legal")
     text = view.action_text(self.state, action)
+    move = {"seat": seat, "action": int(action), "text": text, "by": by}
+    if why:
+      move["why"] = {
+          k: ({view.action_text(self.state, a): v for a, v in w.items()}
+              if k == "values" else w)
+          for k, w in why.items()
+      }
+    chance = self.fleck_chance.get(len(self.state.history()))
+    if chance is not None and view.FLECK_ACTION in self.state.legal_actions():
+      move["fleckChance"] = round(chance, 3)  # what the Fleck button showed
+    self.moves.append(move)
     self.state.apply_action(action)
     self._deal_chance()
     return text
+
+  def log(self) -> dict:
+    """The deal for the deal log (db.Db.record_deal): the trump, each table
+    seat's hand as dealt (card codes, "Ah"), and every move in order
+    ({"seat" (table seat), "action", "text", "by", and for a bot's bid
+    "why": {"values": {bid: expected points for its pair}}})."""
+    hands = [[] for _ in range(match.NUM_SEATS)]
+    for g, cards in enumerate(self.hands_dealt or []):
+      hands[self.table_seat(g)] = [view.card_code(c) for c in sorted(cards)]
+    trump = view.parse(self.state).trump
+    return {
+        "trump": None if trump is None else view.suit_name(trump),
+        "hands": hands,
+        "moves": self.moves,
+    }
 
   def frame(self, seat: Optional[int], reveal: bool = False) -> dict:
     """What table seat `seat` (None: a spectator) may see (module doc).

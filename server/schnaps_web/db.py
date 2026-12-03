@@ -14,6 +14,13 @@ empty: an in-memory database, for tests). Tables:
                when, the table, the match id, the four players, every deal
                of the set, the winner and the rating change. It is the
                history: the pairs can be rebuilt from it (Db.rebuild_ratings).
+  deals        the deal log, for looking into the bots' choices: one row
+               per finished deal, whether or not its set ends (Db.record_deal;
+               the newest MAX_LOGGED_DEALS): id, time, match, table_name,
+               contract, and entry, the deal as JSON: the players, the
+               hands as dealt, every move (a bot's bids with the value it
+               gave each bid it could make) and the result. Read it with
+               `python -m schnaps_web.tools.deals`.
   settings     key (primary key), value (JSON): the site settings the
                admin changes (SETTING_DEFAULTS: show_ratings); may be
                missing from an uploaded older database.
@@ -113,6 +120,15 @@ CREATE TABLE IF NOT EXISTS sets (
   entry      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sets_time ON sets(time);
+CREATE TABLE IF NOT EXISTS deals (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  time       TEXT NOT NULL,
+  match      TEXT,
+  table_name TEXT,
+  contract   TEXT,
+  entry      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS deals_time ON deals(time);
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -121,7 +137,10 @@ CREATE TABLE IF NOT EXISTS settings (
 
 #: Tables an uploaded database may lack (older sites had none): they are
 #: created empty, so their defaults apply.
-OPTIONAL_TABLES = frozenset({"settings"})
+OPTIONAL_TABLES = frozenset({"settings", "deals"})
+
+#: The most deals the deal log keeps (Db.record_deal drops the oldest).
+MAX_LOGGED_DEALS = 20_000
 
 #: The site settings the admin changes (Db.settings): name -> default.
 SETTING_DEFAULTS = {"show_ratings": True}
@@ -507,6 +526,43 @@ class Db:
       finally:
         src.close()
     return {**counts, "backup": backup}
+
+  # -- the deal log ------------------------------------------------------------
+
+  def record_deal(self, entry: dict) -> None:
+    """Adds a finished deal to the deal log (module doc), stamped with the
+    time, and drops the oldest beyond MAX_LOGGED_DEALS."""
+    entry = {"time": now(), **entry}
+    with self._lock, self._conn:
+      self._conn.execute(
+          "INSERT INTO deals (time, match, table_name, contract, entry)"
+          " VALUES (?, ?, ?, ?, ?)",
+          (entry["time"], entry.get("match"), entry.get("table"),
+           entry.get("contract"), json.dumps(entry)),
+      )
+      self._conn.execute(
+          "DELETE FROM deals WHERE id <= (SELECT MAX(id) FROM deals) - ?",
+          (MAX_LOGGED_DEALS,),
+      )
+
+  def deals(self, limit: int = 20, contract: Optional[str] = None,
+            table: Optional[str] = None) -> list[dict]:
+    """The newest logged deals, oldest first: at most `limit`, only of
+    `contract` and of tables named `table` (any case) when given."""
+    where, args = [], []
+    if contract:
+      where.append("lower(contract) = lower(?)")
+      args.append(contract)
+    if table:
+      where.append("lower(table_name) = lower(?)")
+      args.append(table)
+    sql = "SELECT entry FROM deals"
+    if where:
+      sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id DESC LIMIT ?"
+    with self._lock:
+      rows = self._conn.execute(sql, (*args, limit)).fetchall()
+    return [json.loads(r["entry"]) for r in reversed(rows)]
 
   # -- site settings ----------------------------------------------------------
 
