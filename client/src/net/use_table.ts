@@ -3,7 +3,7 @@
 
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-import type {ChatMessage, SocketMessage, TableSnapshot} from './api.ts';
+import {type ChatMessage, clipUrl, type SocketMessage, type TableSnapshot} from './api.ts';
 
 export type Connection = 'connecting' | 'live' | 'lost' | 'gone';
 
@@ -30,6 +30,8 @@ export function useTable(
   const [chat, setChat] = useState<readonly ChatMessage[]>([]);
   const [chatError, setChatError] = useState('');
   const socketRef = useRef<WebSocket | null>(null);
+  const youRef = useRef<number | null>(null);
+  youRef.current = snapshot?.reveal ? null : (snapshot?.you ?? null);
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -55,9 +57,14 @@ export function useTable(
       socket.onmessage = event => {
         const message = JSON.parse(String(event.data)) as SocketMessage;
         switch (message.type) {
-          case 'chat':
-            setChat(old => addChat(old, [message.message]));
+          case 'chat': {
+            const m = message.message;
+            setChat(old => addChat(old, [m]));
+            // A voice message plays as it arrives (not our own, nor the
+            // old ones a connection gets first).
+            if (m.audio && m.seat !== youRef.current) playClip(clipUrl(tableId, m.audio.clip));
             break;
+          }
           case 'chatLog':
             setChat(old => addChat(old, message.messages));
             break;
@@ -118,3 +125,14 @@ export function addChat(
 }
 
 const CHAT_KEEP = 200;
+
+let player: HTMLAudioElement | null = null;
+
+/** Plays a voice clip, stopping the one playing. Browsers may refuse until
+ *  the page has been clicked; then it just doesn't play (the chat line's
+ *  button still does). */
+export function playClip(url: string): void {
+  player?.pause();
+  player = new Audio(url);
+  player.play().catch(() => {});
+}

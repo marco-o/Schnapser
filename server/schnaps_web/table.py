@@ -38,6 +38,14 @@ send. Each line goes to every connection as {"type": "chat", "message":
 characters, and a seat may send at most CHAT_BURST lines in any
 CHAT_WINDOW seconds. Bots ignore the chat.
 
+A seated human may also send a short voice clip (`chat_audio`): the bytes
+the browser recorded (Opus in WebM or Ogg, or AAC in MP4), at most
+CHAT_AUDIO_MAX_BYTES and CHAT_AUDIO_SECONDS long, kept as they are and
+served back unchanged (`clip`). Its chat line carries "audio": {clip,
+mime, seconds} instead of text; it counts against the same rate limit.
+Only the last CHAT_AUDIO_KEEP clips are kept: older audio lines stay in
+the chat but can no longer be played.
+
 Every change is pushed to every connection as a snapshot (`snapshot`). Bot
 moves are played by one driver task per table, with settings.bot_delay
 before each, the network running in a worker thread.
@@ -94,11 +102,22 @@ CHAT_HISTORY = 50
 CHAT_BURST = 5
 CHAT_WINDOW = 10.0
 
+#: Voice clips: the longest, in seconds; the largest, in bytes (30 s of
+#: Opus at the client's 32 kbit/s is about 120 KB); how many a table keeps.
+CHAT_AUDIO_SECONDS = 30
+CHAT_AUDIO_MAX_BYTES = 400_000
+CHAT_AUDIO_KEEP = 20
+#: The recordings browsers make (MediaRecorder), by base MIME type.
+CHAT_AUDIO_TYPES = ("audio/webm", "audio/ogg", "audio/mp4")
+
 # The chat's error messages (the client translates them: errChat*).
 CHAT_ONLY_SEATED = "only seated players may chat"
 CHAT_EMPTY = "the message is empty"
 CHAT_TOO_LONG = f"the message is longer than {CHAT_MAX} characters"
 CHAT_TOO_FAST = "too many messages; wait a moment"
+CHAT_AUDIO_TOO_LARGE = "the voice message is too long"
+CHAT_AUDIO_TYPE = "this kind of audio is not supported"
+CHAT_AUDIO_EMPTY = "the voice message is empty"
 
 #: The cardthrowups that end a deal (Table.throw).
 THROWS = ("resign",)
@@ -133,6 +152,17 @@ def clean_chat(text: Any) -> str:
   if len(text) > CHAT_MAX:
     raise TableError(CHAT_TOO_LONG)
   return text
+
+
+def clean_audio_type(mime: Any) -> str:
+  """The MIME type of a voice clip, lower case without spaces (e.g.
+  "audio/webm;codecs=opus"), if its base type is one of CHAT_AUDIO_TYPES."""
+  if not isinstance(mime, str):
+    raise TableError(CHAT_AUDIO_TYPE)
+  mime = "".join(mime.lower().split())
+  if mime.split(";")[0] not in CHAT_AUDIO_TYPES or len(mime) > 100:
+    raise TableError(CHAT_AUDIO_TYPE)
+  return mime
 
 
 def clean_name(name: Any, what: str = "name") -> str:
@@ -232,6 +262,7 @@ class Table:
     self._chat: collections.deque[dict] = collections.deque(maxlen=CHAT_HISTORY)
     self._chat_times: dict[int, list[float]] = {}  # seat -> recent sends
     self._chat_id = 0
+    self._clips: collections.OrderedDict[str, tuple[str, bytes]] = collections.OrderedDict()
 
   # -- who is who ------------------------------------------------------------
 
@@ -729,22 +760,78 @@ class Table:
       Forbidden: no human seat holds `token` (spectators, the admin's view).
       TableError: an empty or too long line, or too many lines too fast.
     """
+    seat = self.chat_seat(token)
+    text = clean_chat(text)
+    self._chat_allow(seat, now)
+    return self._chat_post(seat, {"text": text})
+
+  def chat_audio(
+      self,
+      token: Optional[str],
+      data: bytes,
+      mime: Any,
+      seconds: Any,
+      now: Optional[float] = None,
+  ) -> dict:
+    """Sends a voice clip from the human seated with `token` (module doc):
+    `data` as recorded, of MIME type `mime`, `seconds` long (as the
+    browser measured it). Returns the message sent.
+
+    Raises:
+      Forbidden: no human seat holds `token`.
+      TableError: no data, too large, an unknown type, or too fast.
+    """
+    seat = self.chat_seat(token)
+    mime = clean_audio_type(mime)
+    if not data:
+      raise TableError(CHAT_AUDIO_EMPTY)
+    if len(data) > CHAT_AUDIO_MAX_BYTES:
+      raise TableError(CHAT_AUDIO_TOO_LARGE)
+    try:
+      seconds = float(seconds)
+    except (TypeError, ValueError):
+      seconds = 0.0
+    if seconds != seconds or seconds > CHAT_AUDIO_SECONDS + 1:  # NaN, too long
+      raise TableError(CHAT_AUDIO_TOO_LARGE)
+    seconds = max(0.0, seconds)
+    self._chat_allow(seat, now)
+    clip = secrets.token_urlsafe(12)
+    self._clips[clip] = (mime, bytes(data))
+    while len(self._clips) > CHAT_AUDIO_KEEP:
+      self._clips.popitem(last=False)
+    return self._chat_post(
+        seat,
+        {"text": "", "audio": {"clip": clip, "mime": mime, "seconds": round(seconds, 1)}},
+    )
+
+  def clip(self, clip: str) -> Optional[tuple[str, bytes]]:
+    """A kept voice clip: (MIME type, bytes), or None."""
+    return self._clips.get(clip)
+
+  def chat_seat(self, token: Optional[str]) -> int:
+    """The human seat `token` holds; Forbidden for anyone else."""
     seat = self.seat_of(token)
     if seat is None or self.seats[seat].kind != "human":
       raise Forbidden(CHAT_ONLY_SEATED)
-    text = clean_chat(text)
+    return seat
+
+  def _chat_allow(self, seat: int, now: Optional[float]) -> None:
+    """Counts a chat line from `seat`; TableError when it sends too fast."""
     now = time.monotonic() if now is None else now
     recent = [t for t in self._chat_times.get(seat, ()) if now - t < CHAT_WINDOW]
     if len(recent) >= CHAT_BURST:
       self._chat_times[seat] = recent
       raise TableError(CHAT_TOO_FAST)
     self._chat_times[seat] = recent + [now]
+
+  def _chat_post(self, seat: int, content: dict) -> dict:
+    """Keeps a chat line and pushes it to every connection."""
     self._chat_id += 1
     message = {
         "id": self._chat_id,
         "seat": seat,
         "name": self.seats[seat].name,
-        "text": text,
+        **content,
         "at": time.time(),
     }
     self._chat.append(message)

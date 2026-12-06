@@ -82,3 +82,51 @@ def test_rate_limit_and_history_cap():
     t.chat(None, "hi")
   with pytest.raises(table_lib.Forbidden):
     t.chat("not-a-token", "hi")
+
+
+def test_voice_clips_are_relayed_as_sent(client):
+  tid, anna = _create(client)
+  clip = b"\x1a\x45\xdf\xa3fake-webm-opus"
+  with client.websocket_connect(f"/ws/tables/{tid}") as spectator:
+    r = client.post(
+        f"/api/tables/{tid}/chat/audio?seconds=4.26",
+        content=clip,
+        headers={"X-Seat-Token": anna, "Content-Type": "audio/webm; codecs=opus"},
+    )
+    assert r.status_code == 200, r.text
+    m = _next(spectator, "chat")["message"]
+  assert m["name"] == "Anna" and m["text"] == ""
+  audio = m["audio"]
+  assert audio["mime"] == "audio/webm;codecs=opus" and audio["seconds"] == 4.3
+  got = client.get(f"/api/tables/{tid}/chat/audio/{audio['clip']}")
+  assert got.status_code == 200 and got.content == clip
+  assert got.headers["content-type"].startswith("audio/webm")
+  assert client.get(f"/api/tables/{tid}/chat/audio/nope").status_code == 404
+
+
+def test_voice_clip_refusals(client):
+  tid, anna = _create(client)
+  url = f"/api/tables/{tid}/chat/audio?seconds=3"
+  webm = {"X-Seat-Token": anna, "Content-Type": "audio/webm"}
+  # Spectators may not send.
+  r = client.post(url, content=b"x", headers={"Content-Type": "audio/webm"})
+  assert r.status_code == 403
+  # Too large, not audio, empty, too long.
+  r = client.post(url, content=b"x" * (table_lib.CHAT_AUDIO_MAX_BYTES + 1), headers=webm)
+  assert r.status_code == 413
+  r = client.post(url, content=b"<html>", headers={**webm, "Content-Type": "text/html"})
+  assert r.status_code == 400 and r.json()["detail"] == table_lib.CHAT_AUDIO_TYPE
+  assert client.post(url, content=b"", headers=webm).status_code == 400
+  r = client.post(f"/api/tables/{tid}/chat/audio?seconds=45", content=b"x", headers=webm)
+  assert r.json()["detail"] == table_lib.CHAT_AUDIO_TOO_LARGE
+
+
+def test_only_the_newest_clips_are_kept():
+  t = table_lib.Table("t1", "T", {}, FAST, game=None)
+  anna = t.sit(0, "Anna", creator=True)
+  clips = [
+      t.chat_audio(anna, b"a%d" % i, "audio/mp4", 2, now=i * table_lib.CHAT_WINDOW)["audio"]["clip"]
+      for i in range(table_lib.CHAT_AUDIO_KEEP + 3)
+  ]
+  assert t.clip(clips[0]) is None and t.clip(clips[2]) is None
+  assert t.clip(clips[-1]) == ("audio/mp4", b"a%d" % (len(clips) - 1))
