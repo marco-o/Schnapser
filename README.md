@@ -7,7 +7,12 @@ say who you are (an account, or a guest nickname), and then:
   a running match), or **watch** any table;
 - if you created the table, **fill seats** with the Bologna, Firenze, Verona or Napoli bot,
   remove bots, and **start the match** once all four seats are filled;
-- see the **ratings** of every pair in the lobby.
+- see the **ratings** of every pair in the lobby;
+- **chat** at the table: the box under the green table shows the lines
+  ("Name: text", emoji welcome), and a seated player types into it and
+  presses Enter to send. Spectators read along but cannot write. Lines are
+  at most 200 characters, a seat may send 5 in any 10 seconds, and someone
+  who joins later sees the last 50. Bots ignore the chat.
 
 **Accounts and ratings:**
 

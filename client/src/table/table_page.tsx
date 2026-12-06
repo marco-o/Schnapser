@@ -30,6 +30,7 @@ import {
   signed,
   unratedText,
 } from './labels.ts';
+import {TableChat} from './table_chat.tsx';
 import {ThrowBar, throwMark, ThrowNotice} from './throw_bar.tsx';
 
 export function TablePage({
@@ -46,7 +47,7 @@ export function TablePage({
   // The server shows every hand only for the admin's key; anyone else
   // opening /watch/<id> gets the plain spectator view.
   const adminKey = watch ? (player()?.key ?? null) : null;
-  const {snapshot, connection} = useTable(tableId, token, adminKey);
+  const {snapshot, connection, chat, chatError, sendChat} = useTable(tableId, token, adminKey);
   const [error, setError] = useState('');
   // The table's language; the lobby's choice until the first snapshot.
   const lang = snapshot?.lang ?? storedLang();
@@ -213,6 +214,12 @@ export function TablePage({
                 {snapshot.isCreator ? tr('fillSeats') : tr('waitingForStart')}
               </p>
             )}
+            <TableChat
+              messages={chat}
+              error={chatError}
+              canSend={!snapshot.reveal && snapshot.you !== null}
+              send={sendChat}
+            />
             <ScoreSheet snapshot={snapshot} />
           </section>
         </div>
