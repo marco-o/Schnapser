@@ -155,14 +155,40 @@ export interface ChatMessage {
   /** The table seat it came from. */
   readonly seat: number;
   readonly name: string;
-  /** Plain text (emoji included), at most CHAT_MAX characters: never HTML. */
+  /** Plain text (emoji included), at most CHAT_MAX characters: never HTML.
+   *  Empty for a voice message. */
   readonly text: string;
+  /** A voice message: the clip to fetch (clipUrl), as recorded. */
+  readonly audio?: {readonly clip: string; readonly mime: string; readonly seconds: number};
   /** When it was sent, in Unix seconds. */
   readonly at: number;
 }
 
 /** The longest chat line the server takes (table.CHAT_MAX). */
 export const CHAT_MAX = 200;
+
+/** The longest voice message, in seconds (table.CHAT_AUDIO_SECONDS). */
+export const CHAT_AUDIO_SECONDS = 30;
+
+/** Where a voice message's clip is served. */
+export const clipUrl = (tableId: string, clip: string) =>
+  `/api/tables/${encodeURIComponent(tableId)}/chat/audio/${encodeURIComponent(clip)}`;
+
+/** Sends a recorded voice message (its type in Content-Type, as recorded). */
+async function chatAudio(
+  tableId: string,
+  clip: Blob,
+  seconds: number,
+  token: string | null,
+): Promise<void> {
+  const headers: Record<string, string> = {'Content-Type': clip.type || 'audio/webm'};
+  if (token) headers['X-Seat-Token'] = token;
+  const response = await fetch(
+    `/api/tables/${encodeURIComponent(tableId)}/chat/audio?seconds=${seconds.toFixed(1)}`,
+    {method: 'POST', headers, body: clip},
+  );
+  if (!response.ok) throw await failure(response);
+}
 
 /** Everything the table's WebSocket pushes. */
 export type SocketMessage =
@@ -373,4 +399,6 @@ export const api = {
     call('POST', `/api/tables/${id}/wait`, {on}, token),
   close: (id: string, token: string | null) =>
     call('DELETE', `/api/tables/${id}`, undefined, token),
+  /** A voice message to the table (seated players only). */
+  chatAudio,
 };

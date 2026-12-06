@@ -12,7 +12,13 @@ say who you are (an account, or a guest nickname), and then:
   ("Name: text", emoji welcome), and a seated player types into it and
   presses Enter to send. Spectators read along but cannot write. Lines are
   at most 200 characters, a seat may send 5 in any 10 seconds, and someone
-  who joins later sees the last 50. Bots ignore the chat.
+  who joins later sees the last 50. Bots ignore the chat. The 🎤 button
+  records a **voice message** of up to 30 seconds (press it again, or
+  **Send**, to send; ✕ throws it away). It plays for the others as it
+  arrives and stays in the chat as a button with the sender's name that
+  plays it again. The browser records it itself (Opus, or AAC on older
+  Safari); browsers allow the microphone only over HTTPS or on
+  `localhost`, so on `http://<lan address>:8000` the button is disabled.
 
 **Accounts and ratings:**
 

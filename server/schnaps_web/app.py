@@ -43,6 +43,12 @@ forget it.
   POST   /api/tables/{id}/show              show your hand to the opponents
   POST   /api/tables/{id}/wait              {on}: hold the next deal back
   DELETE /api/tables/{id}                   the creator closes the table
+  POST   /api/tables/{id}/chat/audio?seconds=<s>   (body: the recorded clip,
+         Content-Type its MIME type, at most table.CHAT_AUDIO_MAX_BYTES) a
+         voice message from the seat: stored as sent and announced on the
+         socket like a chat line, with "audio": {clip, mime, seconds}
+  GET    /api/tables/{id}/chat/audio/{clip} the clip's bytes (404 once the
+         table no longer keeps it)
 
 WebSocket /ws/tables/{id}?token=...: the table's snapshot (table.snapshot)
 on connect and after every change, as seen by that token (no token: a
@@ -399,6 +405,40 @@ def create_app(
   ):
     guarded(table_of(table_id).wait, x_seat_token, body_field(body, "on"))
     return {"ok": True}
+
+  @app.post("/api/tables/{table_id}/chat/audio")
+  async def chat_audio(
+      request: fastapi.Request,
+      table_id: str,
+      seconds: float = 0.0,
+      x_seat_token: Optional[str] = fastapi.Header(None),
+  ):
+    table = table_of(table_id)
+    guarded(table.chat_seat, x_seat_token)
+    chunks, size = [], 0
+    async for chunk in request.stream():
+      size += len(chunk)
+      if size > table_lib.CHAT_AUDIO_MAX_BYTES:
+        raise fastapi.HTTPException(413, table_lib.CHAT_AUDIO_TOO_LARGE)
+      chunks.append(chunk)
+    message = guarded(
+        table.chat_audio,
+        x_seat_token,
+        b"".join(chunks),
+        request.headers.get("content-type"),
+        seconds,
+    )
+    return {"id": message["id"]}
+
+  @app.get("/api/tables/{table_id}/chat/audio/{clip}")
+  async def chat_clip(table_id: str, clip: str):
+    found = table_of(table_id).clip(clip)
+    if found is None:
+      raise fastapi.HTTPException(404, "the voice message is gone")
+    mime, data = found
+    return responses.Response(
+        data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"}
+    )
 
   @app.delete("/api/tables/{table_id}")
   async def close(table_id: str, x_seat_token: Optional[str] = fastapi.Header(None)):

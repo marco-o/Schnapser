@@ -215,6 +215,8 @@ export function TablePage({
               </p>
             )}
             <TableChat
+              tableId={tableId}
+              token={token}
               messages={chat}
               error={chatError}
               canSend={!snapshot.reveal && snapshot.you !== null}

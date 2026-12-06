@@ -324,6 +324,28 @@ export const STRINGS = {
     de: 'Nur wer am Tisch sitzt, kann schreiben.',
     it: 'Solo chi è seduto al tavolo può scrivere.',
   },
+  chatRecord: {
+    en: 'Record a voice message (up to 30 s)',
+    de: 'Sprachnachricht aufnehmen (bis 30 s)',
+    it: 'Registra un messaggio vocale (fino a 30 s)',
+  },
+  chatSendVoice: {en: 'Send', de: 'Senden', it: 'Invia'},
+  chatCancelVoice: {en: 'Discard', de: 'Verwerfen', it: 'Annulla'},
+  chatPlayClip: {
+    en: 'Play {name}’s voice message',
+    de: 'Sprachnachricht von {name} abspielen',
+    it: 'Riproduci il messaggio vocale di {name}',
+  },
+  chatNoMic: {
+    en: 'Voice messages need the site over HTTPS (or localhost)',
+    de: 'Sprachnachrichten brauchen die Seite über HTTPS (oder localhost)',
+    it: 'I messaggi vocali richiedono il sito in HTTPS (o localhost)',
+  },
+  chatMicDenied: {
+    en: 'The microphone is not available (allow it in the browser)',
+    de: 'Das Mikrofon ist nicht verfügbar (im Browser erlauben)',
+    it: 'Il microfono non è disponibile (consentilo nel browser)',
+  },
   waitButton: {en: 'Wait', de: 'Warten', it: 'Aspetta'},
   waitRelease: {en: 'Continue', de: 'Weiter', it: 'Continua'},
   waitingFor: {
@@ -583,6 +605,26 @@ export const STRINGS = {
     en: 'too many messages; wait a moment',
     de: 'Zu viele Nachrichten; warte einen Moment',
     it: 'Troppi messaggi; aspetta un momento',
+  },
+  errChatAudioTooLarge: {
+    en: 'the voice message is too long',
+    de: 'Die Sprachnachricht ist zu lang',
+    it: 'Il messaggio vocale è troppo lungo',
+  },
+  errChatAudioType: {
+    en: 'this kind of audio is not supported',
+    de: 'Diese Art von Audio wird nicht unterstützt',
+    it: 'Questo tipo di audio non è supportato',
+  },
+  errChatAudioEmpty: {
+    en: 'the voice message is empty',
+    de: 'Die Sprachnachricht ist leer',
+    it: 'Il messaggio vocale è vuoto',
+  },
+  errChatAudioGone: {
+    en: 'the voice message is gone',
+    de: 'Die Sprachnachricht ist nicht mehr da',
+    it: 'Il messaggio vocale non è più disponibile',
   },
   errTooManyAttempts: {
     en: 'too many attempts; try again in a minute',

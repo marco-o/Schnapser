@@ -315,7 +315,55 @@ body {
 }
 
 .site-chat__form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
   margin-top: 6px;
+}
+
+.site-chat__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.site-chat__mic {
+  flex: none;
+}
+
+.site-chat__clip {
+  padding: 1px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.site-chat__recording {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+.site-chat__rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  animation: site-chat-blink 1s steps(2, start) infinite;
+}
+
+.site-chat__rec-time {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes site-chat-blink {
+  to {
+    visibility: hidden;
+  }
 }
 
 .site-chat__input {
