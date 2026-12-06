@@ -333,7 +333,7 @@ To keep the laptop's accounts and ratings, stop the site and copy
 `data/db/schnaps.db` to the server's `schnaps/data/db/` before the first
 start, or log in as `admin` on the server and upload it.
 
-**Updating the image** keeps everything: the database lives in `data/`
+**Updating the image** (the whole cycle, step by step: `docs/deploy-cycle.md`) keeps everything: the database lives in `data/`
 on the server (the `/data` volume), not in the image. Before an update,
 the admin can still download a copy from the lobby, as a backup:
 
