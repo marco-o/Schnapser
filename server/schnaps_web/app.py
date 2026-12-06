@@ -50,6 +50,13 @@ spectator). With ?admin=<the admin's device key> instead it is a read-only
 view with every hand shown (a key that is not the admin's gets the plain
 spectator view).
 
+The client may send on that socket "ping" (keep-alive, ignored) and
+{"type": "chat", "text": "..."}: a chat line from the token's seat
+(table.Table.chat), pushed to every connection as {"type": "chat",
+"message": {id, seat, name, text, at}}. A refused line comes back to the
+sender only, as {"type": "chatError", "error": "..."}. A new connection
+gets the recent lines first, as {"type": "chatLog", "messages": [...]}.
+
 Everything else serves the built client (client/dist), with index.html for
 the client's own routes.
 
@@ -57,6 +64,7 @@ the client's own routes.
 """
 
 import asyncio
+import json
 import os
 import time
 from typing import Any, Callable, Optional
@@ -437,11 +445,31 @@ def _add_socket(app: fastapi.FastAPI, lobby: lobby_lib.Lobby) -> None:
     await table.attach(listener)
     try:
       while True:
-        await websocket.receive_text()  # keep-alive pings; nothing else
+        await _received(table, listener, await websocket.receive_text())
     except fastapi.WebSocketDisconnect:
       pass
     finally:
       table.detach(listener)
+
+
+async def _received(
+    table: table_lib.Table, listener: table_lib.Listener, text: str
+) -> None:
+  """One message from a table's socket: a chat line, else (pings, anything
+  unknown) nothing."""
+  if not text.startswith("{"):
+    return  # "ping"
+  try:
+    message = json.loads(text)
+  except ValueError:
+    return
+  if not isinstance(message, dict) or message.get("type") != "chat":
+    return
+  token = None if listener.reveal else listener.token
+  try:
+    table.chat(token, message.get("text"))
+  except table_lib.TableError as e:
+    await listener.send({"type": "chatError", "error": str(e)})
 
 
 def _add_client(app: fastapi.FastAPI, settings: config_lib.Settings) -> None:

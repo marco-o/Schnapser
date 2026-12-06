@@ -30,12 +30,21 @@ ends it is logged with all its deals; it is rated (both pairs' Elo
 changes) only if every seat had the same identity (a user or a bot kind,
 no guest, no empty seat) for the whole set and the two pairs differ.
 
+Table chat (`chat`): a seated human may send a short line of text (emoji
+included) to everyone watching the table; spectators read it but cannot
+send. Each line goes to every connection as {"type": "chat", "message":
+{...}}, and a new connection first gets the last CHAT_HISTORY lines as
+{"type": "chatLog", "messages": [...]}. Lines are at most CHAT_MAX
+characters, and a seat may send at most CHAT_BURST lines in any
+CHAT_WINDOW seconds. Bots ignore the chat.
+
 Every change is pushed to every connection as a snapshot (`snapshot`). Bot
 moves are played by one driver task per table, with settings.bot_delay
 before each, the network running in a worker thread.
 """
 
 import asyncio
+import collections
 import dataclasses
 import random
 import secrets
@@ -77,6 +86,20 @@ BOT_NAMES = (
 )
 
 
+#: The longest chat line, in characters (Table.chat).
+CHAT_MAX = 200
+#: The chat lines a new connection gets (Table.chat_log).
+CHAT_HISTORY = 50
+#: A seat may send at most CHAT_BURST chat lines in any CHAT_WINDOW seconds.
+CHAT_BURST = 5
+CHAT_WINDOW = 10.0
+
+# The chat's error messages (the client translates them: errChat*).
+CHAT_ONLY_SEATED = "only seated players may chat"
+CHAT_EMPTY = "the message is empty"
+CHAT_TOO_LONG = f"the message is longer than {CHAT_MAX} characters"
+CHAT_TOO_FAST = "too many messages; wait a moment"
+
 #: The cardthrowups that end a deal (Table.throw).
 THROWS = ("resign",)
 
@@ -96,6 +119,20 @@ def clean_lang(lang: Any) -> str:
   if lang not in LANGS:
     raise TableError(f"unknown language {lang!r}")
   return lang
+
+
+def clean_chat(text: Any) -> str:
+  """A chat line: trimmed, control characters (line breaks too) made spaces,
+  not empty and at most CHAT_MAX characters."""
+  if not isinstance(text, str):
+    raise TableError(CHAT_EMPTY)
+  text = "".join(" " if ch < " " or "\x7f" <= ch < "\xa0" else ch for ch in text)
+  text = text.strip()
+  if not text:
+    raise TableError(CHAT_EMPTY)
+  if len(text) > CHAT_MAX:
+    raise TableError(CHAT_TOO_LONG)
+  return text
 
 
 def clean_name(name: Any, what: str = "name") -> str:
@@ -192,6 +229,9 @@ class Table:
     self._match_id: Optional[str] = None
     # The lineups (identity per seat) seen during the current set.
     self._set_lineups: set[tuple[Optional[str], ...]] = set()
+    self._chat: collections.deque[dict] = collections.deque(maxlen=CHAT_HISTORY)
+    self._chat_times: dict[int, list[float]] = {}  # seat -> recent sends
+    self._chat_id = 0
 
   # -- who is who ------------------------------------------------------------
 
@@ -679,11 +719,64 @@ class Table:
         "bots": [{"name": b.name, "label": b.label} for b in self._bots.values()],
     }
 
+  # -- chat ------------------------------------------------------------------
+
+  def chat(self, token: Optional[str], text: Any, now: Optional[float] = None) -> dict:
+    """Sends a chat line from the human seated with `token` to everyone
+    watching (module doc). Returns the message sent.
+
+    Raises:
+      Forbidden: no human seat holds `token` (spectators, the admin's view).
+      TableError: an empty or too long line, or too many lines too fast.
+    """
+    seat = self.seat_of(token)
+    if seat is None or self.seats[seat].kind != "human":
+      raise Forbidden(CHAT_ONLY_SEATED)
+    text = clean_chat(text)
+    now = time.monotonic() if now is None else now
+    recent = [t for t in self._chat_times.get(seat, ()) if now - t < CHAT_WINDOW]
+    if len(recent) >= CHAT_BURST:
+      self._chat_times[seat] = recent
+      raise TableError(CHAT_TOO_FAST)
+    self._chat_times[seat] = recent + [now]
+    self._chat_id += 1
+    message = {
+        "id": self._chat_id,
+        "seat": seat,
+        "name": self.seats[seat].name,
+        "text": text,
+        "at": time.time(),
+    }
+    self._chat.append(message)
+    self._push({"type": "chat", "message": message})
+    return message
+
+  def chat_log(self) -> list[dict]:
+    """The last CHAT_HISTORY chat lines, oldest first."""
+    return list(self._chat)
+
+  def _push(self, payload: dict) -> None:
+    """Sends the same `payload` to every connection (no snapshot)."""
+    try:
+      loop = asyncio.get_running_loop()
+    except RuntimeError:
+      return
+    for l in list(self._listeners):
+      loop.create_task(self._send_payload(l, payload))
+
+  async def _send_payload(self, listener: Listener, payload: dict) -> None:
+    try:
+      await listener.send(payload)
+    except Exception:  # pylint: disable=broad-except
+      self._listeners.discard(listener)
+
   # -- connections -----------------------------------------------------------
 
   async def attach(self, listener: Listener) -> None:
     self._listeners.add(listener)
     self._changed()
+    if self._chat:
+      await self._send_payload(listener, {"type": "chatLog", "messages": self.chat_log()})
 
   def detach(self, listener: Listener) -> None:
     self._listeners.discard(listener)

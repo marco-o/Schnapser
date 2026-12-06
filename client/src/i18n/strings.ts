@@ -307,6 +307,23 @@ export const STRINGS = {
     de: 'Gleich kommt das nächste Spiel…',
     it: 'Tra poco la prossima mano…',
   },
+  // The table chat (table/table_chat.tsx).
+  chat: {en: 'Chat', de: 'Chat', it: 'Chat'},
+  chatEmpty: {
+    en: 'No messages yet.',
+    de: 'Noch keine Nachrichten.',
+    it: 'Ancora nessun messaggio.',
+  },
+  chatPlaceholder: {
+    en: 'Write to the table, Enter sends',
+    de: 'Schreib an den Tisch, Enter sendet',
+    it: 'Scrivi al tavolo, Invio per inviare',
+  },
+  chatSpectator: {
+    en: 'Only seated players can write.',
+    de: 'Nur wer am Tisch sitzt, kann schreiben.',
+    it: 'Solo chi è seduto al tavolo può scrivere.',
+  },
   waitButton: {en: 'Wait', de: 'Warten', it: 'Aspetta'},
   waitRelease: {en: 'Continue', de: 'Weiter', it: 'Continua'},
   waitingFor: {
@@ -550,6 +567,22 @@ export const STRINGS = {
     en: 'the file is too large',
     de: 'Die Datei ist zu groß',
     it: 'Il file è troppo grande',
+  },
+  errChatOnlySeated: {
+    en: 'only seated players may chat',
+    de: 'Nur wer am Tisch sitzt, kann schreiben',
+    it: 'Solo chi è seduto al tavolo può scrivere',
+  },
+  errChatEmpty: {en: 'the message is empty', de: 'Die Nachricht ist leer', it: 'Il messaggio è vuoto'},
+  errChatTooLong: {
+    en: 'the message is longer than {n} characters',
+    de: 'Die Nachricht ist länger als {n} Zeichen',
+    it: 'Il messaggio supera i {n} caratteri',
+  },
+  errChatTooFast: {
+    en: 'too many messages; wait a moment',
+    de: 'Zu viele Nachrichten; warte einen Moment',
+    it: 'Troppi messaggi; aspetta un momento',
   },
   errTooManyAttempts: {
     en: 'too many attempts; try again in a minute',

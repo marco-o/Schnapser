@@ -295,6 +295,45 @@ body {
   margin-top: 8px;
 }
 
+/* The table chat under the felt: a few lines that scroll, then the input. */
+.site-chat {
+  padding: 8px 10px;
+}
+
+.site-chat__log {
+  height: 6.5em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+
+.site-chat__line,
+.site-chat__empty {
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.site-chat__form {
+  margin-top: 6px;
+}
+
+.site-chat__input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.site-chat__note,
+.site-chat__error {
+  margin: 6px 0 0;
+}
+
 /* Shown only on a phone held upright: the table needs landscape. */
 .site-rotate-hint {
   display: none;

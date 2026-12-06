@@ -1,8 +1,9 @@
-// The table's live snapshot over its WebSocket, reconnecting by itself.
+// The table's live snapshot and chat over its WebSocket, reconnecting by
+// itself.
 
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
-import type {TableSnapshot} from './api.ts';
+import type {ChatMessage, SocketMessage, TableSnapshot} from './api.ts';
 
 export type Connection = 'connecting' | 'live' | 'lost' | 'gone';
 
@@ -14,9 +15,21 @@ export function useTable(
   tableId: string,
   token: string | null,
   adminKey: string | null = null,
-): {snapshot: TableSnapshot | null; connection: Connection} {
+): {
+  snapshot: TableSnapshot | null;
+  connection: Connection;
+  /** The chat so far, oldest first. */
+  chat: readonly ChatMessage[];
+  /** The server's last refusal of one of our chat lines ('' after a send). */
+  chatError: string;
+  /** Sends a chat line; false when the socket is not open. */
+  sendChat: (text: string) => boolean;
+} {
   const [snapshot, setSnapshot] = useState<TableSnapshot | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
+  const [chat, setChat] = useState<readonly ChatMessage[]>([]);
+  const [chatError, setChatError] = useState('');
+  const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -34,12 +47,26 @@ export function useTable(
       socket = new WebSocket(
         `${scheme}://${location.host}/ws/tables/${tableId}${query}`,
       );
+      socketRef.current = socket;
       socket.onopen = () => {
         setConnection('live');
         ping = window.setInterval(() => socket?.send('ping'), 25000);
       };
       socket.onmessage = event => {
-        setSnapshot(JSON.parse(String(event.data)) as TableSnapshot);
+        const message = JSON.parse(String(event.data)) as SocketMessage;
+        switch (message.type) {
+          case 'chat':
+            setChat(old => addChat(old, [message.message]));
+            break;
+          case 'chatLog':
+            setChat(old => addChat(old, message.messages));
+            break;
+          case 'chatError':
+            setChatError(message.error);
+            break;
+          default:
+            setSnapshot(message);
+        }
       };
       socket.onclose = event => {
         window.clearInterval(ping);
@@ -58,8 +85,36 @@ export function useTable(
       window.clearTimeout(retry);
       window.clearInterval(ping);
       socket?.close();
+      socketRef.current = null;
     };
   }, [tableId, token, adminKey]);
 
-  return {snapshot, connection};
+  useEffect(() => {
+    setChat([]);
+    setChatError('');
+  }, [tableId]);
+
+  const sendChat = useCallback((text: string) => {
+    const socket = socketRef.current;
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    setChatError('');
+    socket.send(JSON.stringify({type: 'chat', text}));
+    return true;
+  }, []);
+
+  return {snapshot, connection, chat, chatError, sendChat};
 }
+
+/** The chat kept on the page: the lines so far and the new ones, by id
+ *  (a reconnect sends the recent lines again), at most CHAT_KEEP. */
+export function addChat(
+  old: readonly ChatMessage[],
+  more: readonly ChatMessage[],
+): readonly ChatMessage[] {
+  const seen = new Set(old.map(m => m.id));
+  const fresh = more.filter(m => !seen.has(m.id));
+  if (fresh.length === 0) return old;
+  return [...old, ...fresh].sort((a, b) => a.id - b.id).slice(-CHAT_KEEP);
+}
+
+const CHAT_KEEP = 200;

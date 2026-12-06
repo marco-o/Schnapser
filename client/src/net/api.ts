@@ -149,6 +149,28 @@ export interface TableSnapshot {
   readonly waiting?: readonly number[];
 }
 
+/** One table chat line (Table.chat on the server). */
+export interface ChatMessage {
+  readonly id: number;
+  /** The table seat it came from. */
+  readonly seat: number;
+  readonly name: string;
+  /** Plain text (emoji included), at most CHAT_MAX characters: never HTML. */
+  readonly text: string;
+  /** When it was sent, in Unix seconds. */
+  readonly at: number;
+}
+
+/** The longest chat line the server takes (table.CHAT_MAX). */
+export const CHAT_MAX = 200;
+
+/** Everything the table's WebSocket pushes. */
+export type SocketMessage =
+  | TableSnapshot
+  | {readonly type: 'chat'; readonly message: ChatMessage}
+  | {readonly type: 'chatLog'; readonly messages: readonly ChatMessage[]}
+  | {readonly type: 'chatError'; readonly error: string};
+
 const TOKEN_KEY = (tableId: string) => `schnaps.token.${tableId}`;
 const NAME_KEY = 'schnaps.nickname';
 
