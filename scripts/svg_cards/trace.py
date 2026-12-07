@@ -1,10 +1,12 @@
 """Traces the rebuilt cards (WORK/hy_XX.png) into SVG card faces:
 vectorized artwork, a clean frame and divider, and captions as text."""
 import cv2, numpy as np, re, sys, io, os, json
+import vtracer
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
-import vtracer
+sys.path.insert(0, HERE)
+from pips import PIPS, transform
 from PIL import Image
 OUT = sys.argv[1]; only = sys.argv[2:]
 CW, CH = 452, 732           # canonical size of a rebuilt card (frame + 6px)
@@ -13,6 +15,17 @@ INSET = 6
 FONT = "'Times New Roman',Times,serif"
 SRC = os.environ.get('SRC', 'hy')
 CAPS = json.load(open(os.path.join(HERE, 'captions.json'))) if os.path.exists(os.path.join(HERE, 'captions.json')) else {}
+
+def pip_mask(n):
+    """Pixels the placed suit signs cover (top half), grown a little."""
+    import cairosvg
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CW} {CH}" width="{CW}" height="{CH}">'
+           f'<defs>{suit_defs(n)}</defs>'
+           + ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p)}"/>'
+                     for p in PIPS[n]) + '</svg>')
+    png = cairosvg.svg2png(bytestring=svg.encode())
+    a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3] > 10
+    return cv2.dilate(a.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
 
 def prep(n):
     im = cv2.imread(f'{WORK}/{SRC}_{n}.png')
@@ -43,6 +56,14 @@ def prep(n):
     for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
         for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
             m[b0:b1, a0:a1] = True
+    if PIPS.get(n):   # suit signs: drawn as vectors, so their old pixels go
+        pm = pip_mask(n)
+        if n[0] == 'T':   # tens: the whole columns
+            for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
+                if 160 < x0 < 300: continue   # the middle column: castle/house below
+                pm[max(int(y0) - 14, 0):(CH // 2 if n in ('Ts', 'Tc') else int(y1) + 16), max(int(x0) - 10, 0):int(x1) + 10] = True
+        pm = pm | pm[::-1, ::-1]
+        m |= pm
     if n in ('Ts', 'Tc'):    # the plant is drawn by hand
         for y0, y1 in [(85, CH // 2), (CH // 2, CH - 85)]:
             m[y0:y1, 165:CW - 165] = True
@@ -135,11 +156,27 @@ def vine(n):
     k = VB_W / CW
     return f'<g transform="scale({k:.6f})">{"".join(p)}</g>'
 
+def suit_defs(n):
+    used = sorted({p[0] for p in PIPS.get(n, [])})
+    out = ''
+    for su in used:
+        src = open(os.path.join(HERE, '..', '..', 'client', 'public', 'suits', f'{su}.svg')).read()
+        inner = re.search(r'<svg[^>]*>(.*)</svg>', src, re.S).group(1)
+        inner = re.sub(r'id="(\w+)"', lambda m: f'id="{su}_{m.group(1)}"', inner)
+        inner = re.sub(r'url\(#(\w+)\)', lambda m: f'url(#{su}_{m.group(1)})', inner)
+        out += f'<symbol id="suit_{su}" viewBox="0 0 100 100" overflow="visible">{inner}</symbol>'
+    return out
+
+def pips(n):
+    k = VB_W / CW
+    return ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, k=k)}"/>'
+                   for p in PIPS.get(n, []))
+
 def card(n):
     img = prep(n)
     if n[0] == 'A' or True:
         top = img[:CH // 2]
-        half = (vine(n) if n in ('Ts', 'Tc') else '') + trace_half(top)
+        half = (vine(n) if n in ('Ts', 'Tc') else '') + trace_half(top) + pips(n)
         art = (f'<g id="h">{half}</g>'
                f'<use href="#h" transform="rotate(180 {VB_W/2} {VB_H/2})"/>')
     i = INSET * VB_W / CW
@@ -152,7 +189,7 @@ def card(n):
         c = caption(x0, y0, x1, y1, text, rot)
         caps += c + f'<g transform="rotate(180 {VB_W/2} {VB_H/2})">{c}</g>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VB_W} {VB_H}">'
-            f'{frame}{art}{div}{caps}</svg>\n')
+            f'<defs>{suit_defs(n)}</defs>{frame}{art}{div}{caps}</svg>\n')
 
 names = [c+s for s in 'hdsc' for c in 'ATKQJ']
 for n in names:

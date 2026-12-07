@@ -56,15 +56,16 @@ bell = svg(
     f'<radialGradient id="gold" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#fff07a"/>'
     f'<stop offset=".45" stop-color="{Y}"/><stop offset="1" stop-color="#8a6a06"/></radialGradient>')
 
-leaf_p = ('M50 87C33 81 18 68 18 47C18 37 20 29 24 21L29 25L31 12L38 18L42 5L50 13'
-          'L58 4L62 17L69 11L71 23L76 20C80 29 82 38 82 48C82 68 67 81 50 87Z')
+leaf_p = ('M50 86C33 86 19 74 19 55C19 42 21 31 24 13Q28 18 31 22Q33 13 37 7Q40 14 44 19Q47 15 50 13'
+          'Q53 15 56 19Q60 14 63 7Q67 13 69 22Q72 18 76 13C79 31 81 42 81 55C81 74 67 86 50 86Z')
 veins = ''.join(
-    f'<path d="M50 {y}L{50-w} {y-7}M50 {y}L{50+w} {y-7}" stroke="{c}" stroke-width="1.5" fill="none" stroke-linecap="round"/>'
-    for y, w, c in [(30, 18, '#7a6a10'), (44, 26, '#7a6a10'), (58, 26, '#7a6a10'), (72, 18, '#7a6a10')])
+    f'<path d="M50 {y}Q{50-w*0.6} {y-3} {50-w} {y-9}" stroke="#c09c0a" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+    f'<path d="M50 {y}Q{50+w*0.6} {y-3} {50+w} {y-9}" stroke="#0a4a20" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+    for y, w in [(38, 20), (53, 25), (68, 24)])
 leaf = svg(
-    f'<path d="M50 84C51 89 51 93 53 97" fill="none" stroke="{BR}" stroke-width="4" stroke-linecap="round"/>'
+    f'<path d="M50 83C50 90 46 94 40 98" fill="none" stroke="{BR}" stroke-width="4.5" stroke-linecap="round"/>'
     + halves(leaf_p, Y, 'ld') + veins +
-    f'<path d="M50 12V85" stroke="{BR}" stroke-width="2"/>'
+    f'<path d="M50 16V84" stroke="{BR}" stroke-width="2.2"/>'
     f'<path d="{leaf_p}" fill="none" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>',
     RIGHT + f'<linearGradient id="ld" x1="0" x2="1"><stop offset="0" stop-color="{G}"/>'
     f'<stop offset="1" stop-color="{GD}"/></linearGradient>')
