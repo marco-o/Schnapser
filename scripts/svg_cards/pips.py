@@ -41,7 +41,7 @@ PIPS = {
 # the drawn part of each sign inside its 100 x 100 viewBox
 BBOX = {'c': (13, 4, 87, 99), 'd': (8, 4, 92, 96), 'h': (5, 6, 95, 94), 's': (18, 6, 82, 100)}
 
-def transform(suit, x0, y0, x1, y1, rot, flip, k=1.0):
+def transform(suit, x0, y0, x1, y1, rot, flip, k=1.0, fill_width=False):
     """SVG transform placing the sign's drawn box on (x0, y0, x1, y1),
     scaled by k (canonical px to SVG units)."""
     bx0, by0, bx1, by1 = BBOX[suit]
@@ -50,7 +50,12 @@ def transform(suit, x0, y0, x1, y1, rot, flip, k=1.0):
     w, h = (x1 - x0) * k, (y1 - y0) * k
     if rot % 180:           # turned sideways: the sign's height runs across
         w, h = h, w
-    sx, sy = w / bw, h / bh
+    # uniform: no stretching. Tens fill their column's width (the signs
+    # overlap down the column, as printed); the others fit inside the box.
+    if fill_width:
+        sx = sy = ((x1 - x0) * k) / (bh if rot % 180 else bw)
+    else:
+        sx = sy = min(w / bw, h / bh)
     fx = -sx if flip else sx
     return (f'translate({cx:.2f} {cy:.2f}) rotate({rot}) scale({fx:.4f} {sy:.4f}) '
             f'translate({-(bx0 + bx1) / 2:.2f} {-(by0 + by1) / 2:.2f})')

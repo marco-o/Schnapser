@@ -21,7 +21,7 @@ def pip_mask(n):
     import cairosvg
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CW} {CH}" width="{CW}" height="{CH}">'
            f'<defs>{suit_defs(n)}</defs>'
-           + ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p)}"/>'
+           + ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, fill_width=n.startswith("T"))}"/>'
                      for p in PIPS[n]) + '</svg>')
     png = cairosvg.svg2png(bytestring=svg.encode())
     a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3] > 10
@@ -62,6 +62,9 @@ def prep(n):
             for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
                 if 160 < x0 < 300: continue   # the middle column: castle/house below
                 pm[max(int(y0) - 14, 0):(CH // 2 if n in ('Ts', 'Tc') else int(y1) + 16), max(int(x0) - 10, 0):int(x1) + 10] = True
+        if n[0] == 'A':   # aces: clear both top corners down to the scene
+            pm[12:172, 12:178] = True
+            pm[12:172, CW - 178:CW - 12] = True
         pm = pm | pm[::-1, ::-1]
         m |= pm
     if n in ('Ts', 'Tc'):    # the plant is drawn by hand
@@ -169,7 +172,7 @@ def suit_defs(n):
 
 def pips(n):
     k = VB_W / CW
-    return ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, k=k)}"/>'
+    return ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, k=k, fill_width=n.startswith("T"))}"/>'
                    for p in PIPS.get(n, []))
 
 def card(n):
