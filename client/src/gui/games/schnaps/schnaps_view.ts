@@ -236,8 +236,8 @@ function makeSchnapsSkin(lang: Lang): Skin {
     suitTone: suit => (suit === 'h' || suit === 'd' ? 'red' : 'black'),
     cardName: ({rank, suit}) => cardName(lang, rank, suit),
     faceDownName: t(lang, 'faceDownCard'),
-    // schnaps-web: the photographed deck (client/public/cards, cut from a
-    // photo by scripts/cut_cards.py), served at /cards/<rank><suit>.webp.
-    faceImage: ({rank, suit}) => `/cards/${rank}${suit}.webp`,
+    // schnaps-web: the vector deck (client/public/cards, built by
+    // scripts/svg_cards/run.sh), served at /cards/<rank><suit>.svg.
+    faceImage: ({rank, suit}) => `/cards/${rank}${suit}.svg`,
   };
 }

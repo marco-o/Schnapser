@@ -3,14 +3,17 @@ photo's smooth colours. The photo is aligned onto the old picture
 (affine, then dense optical flow); its low frequencies replace the old
 picture's where the photo is genuine."""
 import cv2, numpy as np, json, sys
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
 CW, CH = 452, 732
 SIG = float(sys.argv[1]) if len(sys.argv) > 1 else 4
 names = sys.argv[2:] or [c+s for s in 'hdsc' for c in 'ATKQJ']
-G = json.load(open('/tmp/src/geom.json'))
+G = json.load(open(WORK + '/geom.json'))
 dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
 for n in names:
-    old = cv2.imread(f'/tmp/src/old_{n}.png').astype(np.float32)
-    al = cv2.imread(f'/tmp/src/al_{n}.png')
+    old = cv2.imread(f'{WORK}/old_{n}.png').astype(np.float32)
+    al = cv2.imread(f'{WORK}/al_{n}.png')
     g1 = cv2.GaussianBlur(cv2.cvtColor(old.astype(np.uint8), cv2.COLOR_BGR2GRAY), (0, 0), 2)
     g2 = cv2.GaussianBlur(cv2.cvtColor(al, cv2.COLOR_BGR2GRAY), (0, 0), 2)
     flow = dis.calc(g1, g2, None)
@@ -44,4 +47,4 @@ for n in names:
     so = lo_o.max(2) - lo_o.min(2)
     coloured = np.clip((so - 35) / 40, 0, 1)
     out = old + (lo_p - lo_o) * (valid * agree * coloured)[..., None]
-    cv2.imwrite(f'/tmp/src/hy_{n}.png', np.clip(out, 0, 255).astype(np.uint8))
+    cv2.imwrite(f'{WORK}/hy_{n}.png', np.clip(out, 0, 255).astype(np.uint8))

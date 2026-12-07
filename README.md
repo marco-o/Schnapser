@@ -487,9 +487,12 @@ deploy/         the Docker image, docker-compose.yml and Caddyfile for a server
 
 ## Card pictures
 
-The card faces (William Tell pattern) are in
-`client/public/cards/<rank><suit>.webp`, about 90 × 148 px each with
-transparent corners. The rank is A, K, Q (Ober), J (Unter) or T (Zehn); the
+The card faces (William Tell pattern) are vector pictures in
+`client/public/cards/<rank><suit>.svg`, built by `scripts/svg_cards/run.sh`
+from the small pictures `client/public/cards/<rank><suit>.webp` (about
+90 × 148 px each, which give the shapes) and a photo of a Piatnik split deck
+(its German upper halves, which give smoother colours). The captions (the
+seasons on the aces, the names on the Ober and Unter) are text. The rank is A, K, Q (Ober), J (Unter) or T (Zehn); the
 suit is c (Kreuz), s (Pik), h (Herz) or d (Caro).
 
 They were cut from `Docker/Pictures/schnapser-1.png` with
@@ -511,7 +514,8 @@ The table draws them through the schnaps skin's `faceImage`
 (`client/src/gui/games/schnaps/schnaps_view.ts`). Face-down cards keep the
 card library's back.
 
-The suit signs (acorn, leaf, bell, heart) in `client/public/suits/<suit>.png`
+The suit signs (acorn, leaf, bell, heart) in `client/public/suits/<suit>.svg`
+(drawn by hand, `scripts/svg_cards/suits.py`; the older cut `<suit>.png` stay)
 replace the French suit glyphs: for the trump in the table's corner, on the
 trump-choice buttons and in the 20/40 announcements. They were cut from
 `Docker/Pictures/suits.png` (left to right: Kreuz, Pik, Caro, Herz) with:

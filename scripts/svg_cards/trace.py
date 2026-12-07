@@ -1,6 +1,9 @@
-"""Traces the rebuilt cards (/tmp/src/de_XX.png) into SVG card faces:
+"""Traces the rebuilt cards (WORK/hy_XX.png) into SVG card faces:
 vectorized artwork, a clean frame and divider, and captions as text."""
 import cv2, numpy as np, re, sys, io, os, json
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
 import vtracer
 from PIL import Image
 OUT = sys.argv[1]; only = sys.argv[2:]
@@ -9,10 +12,10 @@ VB_W, VB_H = 226, 366        # SVG units (half)
 INSET = 6
 FONT = "'Times New Roman',Times,serif"
 SRC = os.environ.get('SRC', 'hy')
-CAPS = json.load(open('/home/user/tools/captions.json')) if os.path.exists('/home/user/tools/captions.json') else {}
+CAPS = json.load(open(os.path.join(HERE, 'captions.json'))) if os.path.exists(os.path.join(HERE, 'captions.json')) else {}
 
 def prep(n):
-    im = cv2.imread(f'/tmp/src/{SRC}_{n}.png')
+    im = cv2.imread(f'{WORK}/{SRC}_{n}.png')
     im = cv2.resize(im, (CW, CH), interpolation=cv2.INTER_CUBIC)
     f = im.astype(np.float32)
     # white balance on the paper (bright, unsaturated pixels)
@@ -69,7 +72,7 @@ def trace_half(img, scale=float(os.environ.get('SC', 1))):
         big = cv2.bilateralFilter(big, 5, 30, 3)
     P = 80   # a wide white border, so paper is the base layer of the stack
     big = cv2.copyMakeBorder(big, P, P, P, P, cv2.BORDER_CONSTANT, value=(255, 255, 255))
-    cv2.imwrite('/tmp/src/q.png', big)
+    cv2.imwrite(WORK + '/q.png', big)
     ok, buf = cv2.imencode('.png', big)
     svg = vtracer.Config(hierarchical='stacked', filter_speckle=int(os.environ.get('SP', 8)), color_precision=6, layer_difference=int(os.environ.get('LD', 16)),
                          corner_threshold=60, length_threshold=4.0, splice_threshold=45,

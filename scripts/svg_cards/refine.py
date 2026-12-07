@@ -1,11 +1,14 @@
 """Refines each card's diagonal and centre so that the seam between the
 photo (above the diagonal) and the turned copy (below) is continuous."""
 import cv2, numpy as np, json
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
 from scipy.ndimage import map_coordinates
-G = json.load(open('/tmp/src/geom.json'))
+G = json.load(open(WORK + '/geom.json'))
 for n, g in G.items():
     if n[0] == 'A': continue
-    img = cv2.imread(f'/tmp/src/{n}.png').astype(np.float32); H, W = img.shape[:2]
+    img = cv2.imread(f'{WORK}/{n}.png').astype(np.float32); H, W = img.shape[:2]
     L, R, T = g['L'], g['R'], g['T']
     # start from the frame-relative diagonal shared by the deck's print
     TENS = {'Th': (574, 185), 'Td': (533, 192), 'Ts': (574, 179), 'Tc': (539, 193)}
@@ -45,4 +48,4 @@ for n, g in G.items():
     e, (yl, yr, cx) = best
     g.update(yl=yl, yr=yr, cx=cx, dyl=lb[1], dyr=lb[2], seam=round(float(e), 2))
     print(n, yl, yr, cx, round(e, 2), 'line', round(lb[0], 2))
-json.dump(G, open('/tmp/src/geom.json', 'w'), indent=1)
+json.dump(G, open(WORK + '/geom.json', 'w'), indent=1)

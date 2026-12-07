@@ -188,7 +188,7 @@ function SuitIcon({suit}: {readonly suit: Suit}): JSX.Element {
   return (
     <img
       className="schnaps-suit"
-      src={`/suits/${suit}.png`}
+      src={`/suits/${suit}.svg`}
       alt={suitName(suit)}
       draggable={false}
     />

@@ -1,10 +1,13 @@
 """Aces: the photo's German part above the diagonal, the wedge below it
 filled from the older small picture of the same (double-ended) ace."""
 import cv2, numpy as np, json
-G = json.load(open('/tmp/src/geom.json'))
-PUB = '/home/user/schnapser/client/public'
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
+G = json.load(open(WORK + '/geom.json'))
+PUB = os.path.join(HERE, '..', '..', 'client', 'public')
 for n in ['Ah', 'Ad', 'As', 'Ac']:
-    g = G[n]; img = cv2.imread(f'/tmp/src/{n}.png'); H, W = img.shape[:2]
+    g = G[n]; img = cv2.imread(f'{WORK}/{n}.png'); H, W = img.shape[:2]
     L, R, T, yl, yr = g['L'], g['R'], g['T'], g['yl'], g['yr']
     cy = T + 345; B = T + 690
     old = cv2.imread(f'{PUB}/cards/{n}.webp', cv2.IMREAD_UNCHANGED)
@@ -32,4 +35,4 @@ for n in ['Ah', 'Ad', 'As', 'Ac']:
     full = np.vstack([top, cv2.rotate(top, cv2.ROTATE_180)])
     cx = (L + R) / 2
     full = full[:, int(cx - (R-L)/2) - 6:int(cx + (R-L)/2) + 6]
-    cv2.imwrite(f'/tmp/src/de_{n}.png', full)
+    cv2.imwrite(f'{WORK}/de_{n}.png', full)

@@ -1,10 +1,13 @@
 import cv2, numpy as np, json, sys
-G = json.load(open('/tmp/src/geom.json'))
+import os
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
+G = json.load(open(WORK + '/geom.json'))
 only = sys.argv[1:]
 for n, g in G.items():
     if only and n not in only: continue
     if n[0] == 'A': continue
-    img = cv2.imread(f'/tmp/src/{n}.png'); H, W = img.shape[:2]
+    img = cv2.imread(f'{WORK}/{n}.png'); H, W = img.shape[:2]
     L, R, yl, yr = g['L'], g['R'], g['yl'], g['yr']
     slope = (yr - yl) / (R - L)
     cx = g['cx']; cy = yl + slope * (cx - L)
@@ -28,5 +31,5 @@ for n, g in G.items():
     # crop to the frame, symmetric about cx
     x0 = int(round(cx - (R - L) / 2)) - 6; x1 = int(round(cx + (R - L) / 2)) + 6
     full = full[:, max(0, x0):x1]
-    cv2.imwrite(f'/tmp/src/de_{n}.png', full)
+    cv2.imwrite(f'{WORK}/de_{n}.png', full)
     print(n, full.shape, 'cy', round(cy, 1))
