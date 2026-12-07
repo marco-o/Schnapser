@@ -32,11 +32,16 @@ def prep(n):
     E = INSET + 7
     m[:E] = m[-E:] = True; m[:, :E] = m[:, -E:] = True
     grey = (sat < 50) & (g > 90)
+    edge = np.zeros_like(m); edge[:28] = edge[-28:] = True; edge[:, :28] = edge[:, -28:] = True
+    m |= edge & grey
     mid = CH // 2
     m[mid-10:mid+10] |= grey[mid-10:mid+10]
     for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
         for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
             m[b0:b1, a0:a1] = True
+    if n in ('Ts', 'Tc'):    # the plant is drawn by hand
+        for y0, y1 in [(85, CH // 2), (CH // 2, CH - 85)]:
+            m[y0:y1, 165:CW - 165] = True
     f[m] = 255
     return f.astype(np.uint8)
 
@@ -99,11 +104,29 @@ def caption(x0, y0, x1, y1, text, rot):
                 f'font-size="{fs:.1f}" textLength="{length:.1f}" {style}>{t}</text>')
     return out
 
+def vine(n):
+    """The thin plant in the middle of the tens of leaves and acorns,
+    drawn by hand (too fine to trace). Canonical px, top half."""
+    cx = CW / 2
+    stem = '#7a3b2c' if n == 'Tc' else '#6b5a3a'
+    twig = '#9a8c86'
+    p = [f'<path d="M{cx} 345C{cx-2} 260 {cx+2} 160 {cx} 88" stroke="{stem}" stroke-width="3" fill="none" stroke-linecap="round"/>']
+    for i, y in enumerate(range(118, 345, 24)):
+        reach = 62 + 18 * min(i, 5) / 5
+        for sgn in (-1, 1):
+            ex, ey = cx + sgn * reach, y - 34
+            p.append(f'<path d="M{cx} {y}Q{cx + sgn*reach*0.45} {y-6} {ex} {ey}" stroke="{twig}" stroke-width="1.3" fill="none"/>')
+            for t in (0.4, 0.65, 0.88):
+                bx = cx + sgn * reach * t; by = y - 6 * t - 30 * t * t
+                p.append(f'<path d="M{bx:.1f} {by:.1f}l{sgn*7:.1f} -9" stroke="{twig}" stroke-width="1" fill="none" stroke-linecap="round"/>')
+    k = VB_W / CW
+    return f'<g transform="scale({k:.6f})">{"".join(p)}</g>'
+
 def card(n):
     img = prep(n)
     if n[0] == 'A' or True:
         top = img[:CH // 2]
-        half = trace_half(top)
+        half = (vine(n) if n in ('Ts', 'Tc') else '') + trace_half(top)
         art = (f'<g id="h">{half}</g>'
                f'<use href="#h" transform="rotate(180 {VB_W/2} {VB_H/2})"/>')
     i = INSET * VB_W / CW
