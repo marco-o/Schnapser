@@ -1,0 +1,126 @@
+"""Traces the rebuilt cards (/tmp/src/de_XX.png) into SVG card faces:
+vectorized artwork, a clean frame and divider, and captions as text."""
+import cv2, numpy as np, re, sys, io, os, json
+import vtracer
+from PIL import Image
+OUT = sys.argv[1]; only = sys.argv[2:]
+CW, CH = 452, 732           # canonical size of a rebuilt card (frame + 6px)
+VB_W, VB_H = 226, 366        # SVG units (half)
+INSET = 6
+FONT = "'Times New Roman',Times,serif"
+CAPS = json.load(open('/home/user/tools/captions.json')) if os.path.exists('/home/user/tools/captions.json') else {}
+
+def prep(n):
+    im = cv2.imread(f'/tmp/src/de_{n}.png')
+    im = cv2.resize(im, (CW, CH), interpolation=cv2.INTER_CUBIC)
+    f = im.astype(np.float32)
+    # white balance on the paper (bright, unsaturated pixels)
+    g = f.mean(2); sat = f.max(2) - f.min(2)
+    paper = (g > np.percentile(g, 60)) & (sat < 40)
+    ref = np.percentile(f[paper], 75, axis=0)
+    f = np.clip(f * (250.0 / ref), 0, 255)
+    # a little extra saturation (the photo is washed out)
+    hsv = cv2.cvtColor(f.astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[..., 1] = np.clip(hsv[..., 1] * 1.25, 0, 255)
+    f = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
+    g = f.mean(2); sat = f.max(2) - f.min(2)
+    f[(g > 200) & (sat < 40)] = 255                 # paper (and pale halos) to white
+    lab = cv2.cvtColor(f.astype(np.uint8), cv2.COLOR_BGR2LAB)
+    f[(lab[..., 0] > 225) & (np.abs(lab[..., 1].astype(int) - 128) + np.abs(lab[..., 2].astype(int) - 128) < 30)] = 255  # very light, near-neutral tints
+    # frame lines and margins
+    m = np.zeros((CH, CW), bool)
+    E = INSET + 7
+    m[:E] = m[-E:] = True; m[:, :E] = m[:, -E:] = True
+    grey = (sat < 50) & (g > 90)
+    mid = CH // 2
+    m[mid-10:mid+10] |= grey[mid-10:mid+10]
+    for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
+        for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
+            m[b0:b1, a0:a1] = True
+    f[m] = 255
+    return f.astype(np.uint8)
+
+def quantize(img, k=int(os.environ.get('K', 36))):
+    """Flat colour regions: smooth, then k-means in Lab."""
+    sm = cv2.bilateralFilter(img, 9, 50, 7)
+    bl = cv2.GaussianBlur(sm, (0, 0), 2)
+    sm = cv2.addWeighted(sm, 1.6, bl, -0.6, 0)
+    lab = cv2.cvtColor(sm, cv2.COLOR_BGR2LAB).reshape(-1, 3).astype(np.float32)
+    crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.5)
+    _, lab_l, cen = cv2.kmeans(lab, k, None, crit, 3, cv2.KMEANS_PP_CENTERS)
+    q = cen[lab_l.ravel()].reshape(img.shape).astype(np.uint8)
+    q = cv2.cvtColor(q, cv2.COLOR_LAB2BGR)
+    return cv2.medianBlur(q, 3)
+
+def trace_half(img, scale=float(os.environ.get('SC', 1))):
+    h, w = img.shape[:2]
+    big = cv2.resize(img, (int(w*scale), int(h*scale)), interpolation=cv2.INTER_CUBIC)
+    big = quantize(big)
+    P = 80   # a wide white border, so paper is the base layer of the stack
+    big = cv2.copyMakeBorder(big, P, P, P, P, cv2.BORDER_CONSTANT, value=(255, 255, 255))
+    cv2.imwrite('/tmp/src/q.png', big)
+    ok, buf = cv2.imencode('.png', big)
+    svg = vtracer.Config(hierarchical=os.environ.get('HI', 'stacked'), filter_speckle=int(os.environ.get('SP', 8)), color_precision=8, layer_difference=1,
+                         corner_threshold=60, length_threshold=4.0, splice_threshold=45,
+                         path_precision=0).convert_bytes(buf.tobytes(), 'png')
+    keep = []
+    for p in re.findall(r'<path[^>]*/>', svg):
+        c = re.search(r'fill="#([0-9A-Fa-f]{6})"', p)
+        if c:
+            rgb = [int(c.group(1)[i:i+2], 16) for i in (0, 2, 4)]
+            if min(rgb) > 225: continue                  # paper
+        keep.append(p)
+    k = VB_W / (CW * scale)
+    return f'<g transform="scale({k:.6f}) translate(-{P} -{P})">{"".join(keep)}</g>'
+
+def caption(x0, y0, x1, y1, text, rot):
+    """Caption as text, fitted to its box (canonical px); rot 0, 90 or -90."""
+    k = VB_W / CW
+    x0, y0, x1, y1 = x0*k, y0*k, x1*k, y1*k
+    lines = text.split('|')
+    style = (f'font-family="{FONT}" font-weight="bold" fill="#1e1e1e" text-anchor="middle" '
+             f'lengthAdjust="spacingAndGlyphs"')
+    out = ''
+    if rot == 0:
+        fs = (y1 - y0) * 0.72
+        return (f'<text x="{(x0+x1)/2:.1f}" y="{y1 - (y1-y0)*0.25:.1f}" font-size="{fs:.1f}" '
+                f'textLength="{(x1-x0)*0.92:.1f}" {style}>{text}</text>')
+    across = (x1 - x0) / len(lines)        # each line's height, across the card
+    fs = across * 0.78
+    for i, t in enumerate(lines):
+        # baseline position across the card
+        if rot == -90:
+            bx = x0 + across * (i + 0.78)
+        else:
+            bx = x1 - across * (i + 0.78)
+        n = len(t)
+        length = min(y1 - y0, fs * 0.5 * n) * 0.95
+        out += (f'<text transform="translate({bx:.1f} {(y0+y1)/2:.1f}) rotate({rot})" '
+                f'font-size="{fs:.1f}" textLength="{length:.1f}" {style}>{t}</text>')
+    return out
+
+def card(n):
+    img = prep(n)
+    if n[0] == 'A' or True:
+        top = img[:CH // 2]
+        half = trace_half(top)
+        art = (f'<g id="h">{half}</g>'
+               f'<use href="#h" transform="rotate(180 {VB_W/2} {VB_H/2})"/>')
+    i = INSET * VB_W / CW
+    frame = (f'<rect x="0.5" y="0.5" width="{VB_W-1}" height="{VB_H-1}" rx="9" fill="#fff"/>'
+             f'<rect x="{i:.1f}" y="{i:.1f}" width="{VB_W-2*i:.1f}" height="{VB_H-2*i:.1f}" rx="7" '
+             f'fill="none" stroke="#7d7d7d" stroke-width="0.9"/>')
+    div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#7d7d7d" stroke-width="0.9"/>'
+    caps = ''
+    for (x0, y0, x1, y1, text, rot) in CAPS.get(n, []):
+        c = caption(x0, y0, x1, y1, text, rot)
+        caps += c + f'<g transform="rotate(180 {VB_W/2} {VB_H/2})">{c}</g>'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VB_W} {VB_H}">'
+            f'{frame}{art}{div}{caps}</svg>\n')
+
+names = [c+s for s in 'hdsc' for c in 'ATKQJ']
+for n in names:
+    if only and n not in only: continue
+    path = os.path.join(OUT, f'{n}.svg')
+    open(path, 'w').write(card(n))
+    print(n, os.path.getsize(path))
