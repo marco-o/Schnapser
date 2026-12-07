@@ -8,10 +8,11 @@ CW, CH = 452, 732           # canonical size of a rebuilt card (frame + 6px)
 VB_W, VB_H = 226, 366        # SVG units (half)
 INSET = 6
 FONT = "'Times New Roman',Times,serif"
+SRC = os.environ.get('SRC', 'hy')
 CAPS = json.load(open('/home/user/tools/captions.json')) if os.path.exists('/home/user/tools/captions.json') else {}
 
 def prep(n):
-    im = cv2.imread(f'/tmp/src/de_{n}.png')
+    im = cv2.imread(f'/tmp/src/{SRC}_{n}.png')
     im = cv2.resize(im, (CW, CH), interpolation=cv2.INTER_CUBIC)
     f = im.astype(np.float32)
     # white balance on the paper (bright, unsaturated pixels)
@@ -21,7 +22,7 @@ def prep(n):
     f = np.clip(f * (250.0 / ref), 0, 255)
     # a little extra saturation (the photo is washed out)
     hsv = cv2.cvtColor(f.astype(np.uint8), cv2.COLOR_BGR2HSV).astype(np.float32)
-    hsv[..., 1] = np.clip(hsv[..., 1] * 1.25, 0, 255)
+    hsv[..., 1] = np.clip(hsv[..., 1] * float(os.environ.get('SATB', 1.1)), 0, 255)
     f = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR).astype(np.float32)
     g = f.mean(2); sat = f.max(2) - f.min(2)
     f[(g > 200) & (sat < 40)] = 255                 # paper (and pale halos) to white
@@ -32,10 +33,10 @@ def prep(n):
     E = INSET + 7
     m[:E] = m[-E:] = True; m[:, :E] = m[:, -E:] = True
     grey = (sat < 50) & (g > 90)
-    edge = np.zeros_like(m); edge[:28] = edge[-28:] = True; edge[:, :28] = edge[:, -28:] = True
+    edge = np.zeros_like(m); edge[:16] = edge[-16:] = True; edge[:, :16] = edge[:, -16:] = True
     m |= edge & grey
     mid = CH // 2
-    m[mid-10:mid+10] |= grey[mid-10:mid+10]
+    m[mid-2:mid+2] |= grey[mid-2:mid+2]
     for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
         for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
             m[b0:b1, a0:a1] = True
@@ -60,12 +61,17 @@ def quantize(img, k=int(os.environ.get('K', 36))):
 def trace_half(img, scale=float(os.environ.get('SC', 1))):
     h, w = img.shape[:2]
     big = cv2.resize(img, (int(w*scale), int(h*scale)), interpolation=cv2.INTER_CUBIC)
-    big = quantize(big)
+    if os.environ.get('QUANT') == '1': big = quantize(big)
+    US = float(os.environ.get('US', 1.2))
+    if US:   # tighten the soft edges of the upscaled picture
+        bl = cv2.GaussianBlur(big, (0, 0), 1.8)
+        big = cv2.addWeighted(big, 1 + US, bl, -US, 0)
+        big = cv2.bilateralFilter(big, 5, 30, 3)
     P = 80   # a wide white border, so paper is the base layer of the stack
     big = cv2.copyMakeBorder(big, P, P, P, P, cv2.BORDER_CONSTANT, value=(255, 255, 255))
     cv2.imwrite('/tmp/src/q.png', big)
     ok, buf = cv2.imencode('.png', big)
-    svg = vtracer.Config(hierarchical=os.environ.get('HI', 'stacked'), filter_speckle=int(os.environ.get('SP', 8)), color_precision=8, layer_difference=1,
+    svg = vtracer.Config(hierarchical='stacked', filter_speckle=int(os.environ.get('SP', 8)), color_precision=6, layer_difference=int(os.environ.get('LD', 16)),
                          corner_threshold=60, length_threshold=4.0, splice_threshold=45,
                          path_precision=0).convert_bytes(buf.tobytes(), 'png')
     keep = []
