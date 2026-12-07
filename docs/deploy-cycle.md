@@ -19,7 +19,7 @@ The build compiles the sources and copies `client/public/` into
 
 ```bash
 cd ~/git/Schnapser
-scripts/build_client.sh        # npm install the first time, then npm run build
+bash scripts/build_client.sh   # npm install the first time, then npm run build
 ls client/dist/cards           # now the .svg faces (the old .webp stay too)
 ```
 
