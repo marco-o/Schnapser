@@ -8,6 +8,25 @@ Below, `deploy@your-server` is the server's SSH login and `~/schnaps` is the
 folder on the server that holds `docker-compose.yml`, `Caddyfile`, `.env` and
 `data/`. Replace both with yours.
 
+## 0. On the laptop: build the client (to try it locally)
+
+The client's sources are `client/src/` and the static files in
+`client/public/` (card faces `client/public/cards/<rank><suit>.svg`, suit
+signs `client/public/suits/<suit>.svg`). `client/dist/` is only the build
+output: it is not in git, and it keeps the old files until you build again.
+The build compiles the sources and copies `client/public/` into
+`client/dist/`:
+
+```bash
+cd ~/git/Schnapser
+scripts/build_client.sh        # npm install the first time, then npm run build
+ls client/dist/cards           # now the .svg faces (the old .webp stay too)
+```
+
+Then the local server serves the new client (see the README, "Running it"). The image in step 1 does not use this `client/dist/`: it builds the
+client again from `client/` inside Docker, so a change in `client/public/` or
+`client/src/` reaches the site even if you skip this step.
+
 ## 1. On the laptop: build the image
 
 From the site's checkout, with `open_spiel/` (branch `schnaps`) next to it and
