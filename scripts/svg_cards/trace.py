@@ -75,7 +75,11 @@ def trace_half(img, scale=float(os.environ.get('SC', 1))):
                          corner_threshold=60, length_threshold=4.0, splice_threshold=45,
                          path_precision=0).convert_bytes(buf.tobytes(), 'png')
     keep = []
-    for p in re.findall(r'<path[^>]*/>', svg):
+    # stacked layers: white shapes inside the art cover darker parents, so
+    # they stay; only the base layer (the paper around everything) goes
+    for p in re.findall(r'<path[^>]*/>', svg)[1:]:
+        keep.append(p)
+    for p in []:
         c = re.search(r'fill="#([0-9A-Fa-f]{6})"', p)
         if c:
             rgb = [int(c.group(1)[i:i+2], 16) for i in (0, 2, 4)]

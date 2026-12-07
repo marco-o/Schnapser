@@ -40,5 +40,8 @@ for n in names:
     # (a large difference means a misalignment, not a smoother gradient)
     diff = np.abs(lo_p - lo_o).max(2)
     agree = np.exp(-(diff / 45.0) ** 2)
-    out = old + (lo_p - lo_o) * (valid * agree)[..., None]
+    # and only on coloured areas: whites and greys stay as in the old picture
+    so = lo_o.max(2) - lo_o.min(2)
+    coloured = np.clip((so - 35) / 40, 0, 1)
+    out = old + (lo_p - lo_o) * (valid * agree * coloured)[..., None]
     cv2.imwrite(f'/tmp/src/hy_{n}.png', np.clip(out, 0, 255).astype(np.uint8))
