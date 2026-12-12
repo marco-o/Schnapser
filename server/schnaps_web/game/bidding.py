@@ -81,6 +81,19 @@ flecking on the bidder's own contract. Bids against the other pair's
 contract keep the network's estimate (the played hands of a declarer were
 random, not the hands people call on).
 
+Lomt and the trump suit. Lomt is played without trump, but the trump the
+Caller named from its first three cards says where the cards are: a
+declarer with a gap in that suit loses far more often when an opponent named
+it, and wins far more often when its partner did (the partner, void in the
+suit led, throws away its high cards of that suit). Neither the Lomt network
+(trained with an independent trump) nor the played table (keyed by plain
+class) knows this. `estimate` takes a `LomtTrumpTable` (lomt_trump.json,
+written by scripts/build_lomt_trump_table.py from double-dummy solves of
+1M deals): per (plain class, who named trump, where the trump suit sits in
+the hand) a shift added to the logit of the bidder's chance of making its
+own Lomt, after the played-results blend. The declarer naming trump itself
+shifts nothing (its own choice says nothing more about the other hands).
+
 Simplifications: the estimate is myopic (it ignores later calls and flecks
 by the others), and the contract networks never saw overcalls or flecks in
 training, so such states are outside what they learned.
@@ -809,6 +822,101 @@ def hand_keys(info: Mapping[str, jax.Array]) -> tuple[jax.Array, jax.Array]:
   return marked, plain
 
 
+#: The Lomt trump table beside this module (module doc).
+LOMT_TRUMP_TABLE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "lomt_trump.json"
+)
+LOMT_TRUMP_SCHEMA = "schnaps-lomt-trump/1"
+#: The chance is clipped to [EPS, 1 - EPS] before its logit is shifted.
+LOMT_TRUMP_EPS = 0.005
+
+
+class LomtTrumpTable:
+  """Logit shifts of a Lomt's chance by the trump suit (module doc).
+
+  Keyed by plain * 16 + relation * 4 + position: `plain` the hand's plain
+  class key (`hand_keys`), relation 0 when the bidder named trump, 1 its
+  partner, 2 an opponent, position the number of the hand's suit masks
+  greater than the trump suit's.
+
+  Attributes:
+    keys: i32[N] ascending.
+    shift: f32[N].
+    source: the table's "source" record.
+  """
+
+  def __init__(self, keys, shift, source=None):
+    keys = np.asarray(keys, np.int64)
+    order = np.argsort(keys, kind="stable")
+    self.keys = keys[order].astype(np.int32)
+    self.shift = np.asarray(shift, np.float32)[order]
+    self.source = dict(source or {})
+
+  def lookup(self, key: jax.Array) -> jax.Array:
+    """f32[B]: the shift at the keys i32[B]; 0 where there is none."""
+    zeros = jnp.zeros(jnp.shape(key), jnp.float32)
+    if self.keys.size == 0:
+      return zeros
+    k = jnp.asarray(self.keys)
+    i = jnp.clip(jnp.searchsorted(k, key), 0, self.keys.size - 1)
+    return jnp.where(k[i] == key, jnp.asarray(self.shift)[i], zeros)
+
+
+@functools.lru_cache(maxsize=None)
+def load_lomt_trump_table(
+    path: str = LOMT_TRUMP_TABLE,
+) -> Optional[LomtTrumpTable]:
+  """The LomtTrumpTable at `path`, or None when there is no such file.
+
+  Args:
+    path: a lomt_trump.json.
+
+  Returns:
+    The table, or None.
+
+  Raises:
+    ValueError: the file has another schema.
+  """
+  if not os.path.exists(path):
+    return None
+  with open(path) as f:
+    data = json.load(f)
+  if data.get("schema") != LOMT_TRUMP_SCHEMA:
+    raise ValueError(
+        f"{path}: schema {data.get('schema')!r} is not {LOMT_TRUMP_SCHEMA}"
+    )
+  return LomtTrumpTable(data["keys"], data["shift"], data.get("source"))
+
+
+def lomt_trump_keys(info: Mapping[str, jax.Array]) -> jax.Array:
+  """i32[B]: the rows' LomtTrumpTable keys, the bidder as declarer."""
+  hand = jnp.asarray(info["hand"], jnp.int32)
+  b = hand.shape[0]
+  masks = jnp.sum(
+      hand.reshape(b, game.NUM_SUITS, game.NUM_RANKS)
+      << jnp.arange(game.NUM_RANKS, dtype=jnp.int32),
+      axis=-1,
+  )
+  _, plain = hand_keys(info)
+  seat = jnp.asarray(info["seat"], jnp.int32)
+  relation = jnp.where(seat == 0, 0, jnp.where(seat == 2, 1, 2))
+  trump = jnp.clip(jnp.asarray(info["trump"], jnp.int32), 0, game.NUM_SUITS - 1)
+  mine = masks[jnp.arange(b), trump]
+  position = jnp.sum(masks > mine[:, None], axis=-1)
+  return plain * 16 + relation * 4 + position
+
+
+def _lomt_trump_adjust(v, info, table, points):
+  """v (the pair's points on its own Lomt, won or lost `points`) with the
+  chance's logit shifted by the trump table (module doc)."""
+  shift = table.lookup(lomt_trump_keys(info))
+  shift = jnp.where(jnp.asarray(info["trump"], jnp.int32) >= 0, shift, 0.0)
+  eps = LOMT_TRUMP_EPS
+  p = jnp.clip((v / points + 1.0) / 2.0, eps, 1.0 - eps)
+  q = jax.nn.sigmoid(jnp.log(p / (1.0 - p)) + shift)
+  return jnp.where(shift != 0.0, v + 2.0 * points * (q - p), v)
+
+
 def played_results(
     table: PlayedTable, info: Mapping[str, jax.Array], contract: int
 ) -> tuple[jax.Array, jax.Array]:
@@ -856,6 +964,7 @@ def estimate(
     value_fn: ValueFn,
     played: Optional[PlayedTable] = None,
     prior: float = PLAYED_PRIOR,
+    lomt_trump: Optional[LomtTrumpTable] = None,
 ) -> BidEstimates:
   """The BidEstimates of every row (module doc).
 
@@ -866,6 +975,8 @@ def estimate(
     played: played results to move the bidder's own bids toward (module doc,
       "Played results"); None keeps the value function's estimates.
     prior: the deals the value function counts for (> 0).
+    lomt_trump: the Lomt trump table (module doc, "Lomt and the trump
+      suit"), applied to the bidder's own Lomt; None leaves it out.
 
   Returns:
     The BidEstimates.
@@ -903,6 +1014,13 @@ def estimate(
     v_pass = _toward_played(
         v_pass, jnp.where(called, s_pass, NORMAL_MEAN * mult), n, w, prior
     )
+  if lomt_trump is not None:
+    own_lomt = (contract == game.LOMT) & (declarer == seat)
+    v_pass = jnp.where(
+        own_lomt,
+        _lomt_trump_adjust(v_pass, info, lomt_trump, jnp.maximum(s_pass, 1e-9)),
+        v_pass,
+    )
   value = value.at[:, PASS].set(v_pass)
   stake = stake.at[:, PASS].set(s_pass)
   mine = mine.at[:, PASS].set(m_pass)
@@ -917,6 +1035,8 @@ def estimate(
     v_c = value_fn(after_c, c)
     if played is not None:
       v_c = _toward_played(v_c, points[c], *results[c], prior)
+    if c == game.LOMT and lomt_trump is not None:
+      v_c = _lomt_trump_adjust(v_c, info, lomt_trump, points[c])
     value = value.at[:, a].set(v_c)
     stake = stake.at[:, a].set(points[c])
     mine = mine.at[:, a].set(True)
