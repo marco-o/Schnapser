@@ -173,3 +173,24 @@ def test_the_admin_sees_every_hand_and_others_do_not():
       assert all(card is not None for card in entry["cards"])
     assert snap["frame"]["presentation"]["actions"] == []
     assert c.get("/api/site").status_code == 404  # the watch app is gone
+
+
+def test_client_files_for_the_installable_app(tmp_path):
+  (tmp_path / "index.html").write_text("<!doctype html>")
+  (tmp_path / "manifest.webmanifest").write_text("{}")
+  (tmp_path / "sw.js").write_text("// sw")
+  (tmp_path / "icons").mkdir()
+  (tmp_path / "icons" / "icon-192.png").write_bytes(b"\x89PNG")
+  settings = config_lib.Settings(bot_delay=0.0, deal_pause=0.0, client_dir=str(tmp_path))
+  with testclient.TestClient(app_lib.create_app(settings, {})) as c:
+    r = c.get("/manifest.webmanifest")
+    assert r.headers["content-type"].startswith("application/manifest+json")
+    assert r.headers["cache-control"] == "no-cache"
+    r = c.get("/sw.js")
+    assert "javascript" in r.headers["content-type"]
+    assert r.headers["cache-control"] == "no-cache"
+    r = c.get("/icons/icon-192.png")
+    assert r.headers["content-type"] == "image/png"
+    assert "cache-control" not in r.headers
+    r = c.get("/table/abc")
+    assert r.text == "<!doctype html>" and "cache-control" not in r.headers
