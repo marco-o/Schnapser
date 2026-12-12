@@ -1,7 +1,14 @@
 /* The site's own layout: lobby, table page, scoreboard, seats, sheet. */
 
+/*
+  Installed as an app (manifest.webmanifest, viewport-fit=cover) the page
+  may reach under a notch, the status bar or the gesture bar: its content
+  keeps inside the safe area.
+*/
 body {
   margin: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   background: var(--color-surface);
   color: var(--color-text);
   font-family: system-ui, sans-serif;
@@ -434,7 +441,7 @@ body {
   .site-page--table > .site-error {
     position: fixed;
     z-index: 6;
-    top: var(--site-header-h);
+    top: calc(var(--site-header-h) + env(safe-area-inset-top, 0px));
     left: 50%;
     max-width: 80vw;
     margin: 4px 0 0;
@@ -481,7 +488,10 @@ body {
     z-index: 5;
     /* 40% down the felt (the score sheet below makes % of .site-game wrong). */
     top: calc((100vh - var(--site-header-h)) * 0.4);
-    top: calc((100dvh - var(--site-header-h)) * 0.4);
+    top: calc(
+      (100dvh - var(--site-header-h) - env(safe-area-inset-top, 0px) -
+          env(safe-area-inset-bottom, 0px)) * 0.4
+    );
     left: 50%;
     max-width: 70%;
     margin: 0;

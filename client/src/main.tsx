@@ -32,6 +32,16 @@ function App(): JSX.Element {
   return <Lobby go={go} />;
 }
 
+// The service worker (public/sw.js) that makes the site an installable app;
+// not under `npm run dev`, whose files change all the time.
+if ('serviceWorker' in navigator && !import.meta.env.DEV) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
+      console.warn('service worker not registered', error);
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

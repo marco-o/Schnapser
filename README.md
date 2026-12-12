@@ -389,6 +389,25 @@ float over the felt, and the scoreboard, seats and score sheet are below it.
 Held upright, the page asks you to turn the phone. (CSS: the `max-height:
 500px` blocks at the end of `site.css` and `gui/games/schnaps/schnaps.css`.)
 
+## Install on Android
+
+The site is an installable web app (`client/public/manifest.webmanifest`
+and the service worker `client/public/sw.js`). Open it **over HTTPS** in
+Chrome (the public server, see the Docker image above), then menu ⋮ →
+**Install app**: it gets a home-screen icon and opens in its own window
+without the address bar. Over plain HTTP on the LAN address
+(`http://<laptop IP>:8000`) Chrome only offers a shortcut, which opens
+in a normal tab with the address bar: the same limitation as the
+microphone. Changing `"display": "standalone"` to `"fullscreen"` in the
+manifest would also hide Android's status bar.
+
+The service worker never touches `/api/`, `/ws/` or anything but GET:
+pages come from the network (the last one is shown offline), the hashed
+build files and the pictures from its cache. The icons are drawn in
+`client/public/icons/icon.svg` and `icon-maskable.svg`;
+`bash scripts/make_icons.sh` renders the PNGs from them with headless
+Chrome.
+
 ## Tests
 
 ```powershell

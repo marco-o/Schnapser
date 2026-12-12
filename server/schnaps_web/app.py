@@ -71,6 +71,7 @@ the client's own routes.
 
 import asyncio
 import json
+import mimetypes
 import os
 import time
 from typing import Any, Callable, Optional
@@ -512,6 +513,14 @@ async def _received(
     await listener.send({"type": "chatError", "error": str(e)})
 
 
+# The web app manifest's type, which Python's table may lack.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+# Files the browser must check for on every load, not keep: the service
+# worker and the app manifest (client/public).
+_NO_CACHE = ("sw.js", "manifest.webmanifest")
+
+
 def _add_client(app: fastapi.FastAPI, settings: config_lib.Settings) -> None:
   """The client: built files, and index.html for its own routes."""
   index = os.path.join(settings.client_dir, "index.html")
@@ -529,7 +538,8 @@ def _add_client(app: fastapi.FastAPI, settings: config_lib.Settings) -> None:
         and target.startswith(os.path.normpath(settings.client_dir) + os.sep)
         and os.path.isfile(target)
     ):
-      return responses.FileResponse(target)
+      headers = {"Cache-Control": "no-cache"} if path in _NO_CACHE else None
+      return responses.FileResponse(target, headers=headers)
     if os.path.isfile(index):
       return responses.FileResponse(index)
     return responses.PlainTextResponse(

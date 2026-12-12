@@ -306,8 +306,15 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .schnaps {
     --felt-h: calc(100vh - var(--site-header-h, 32px));
-    --felt-h: calc(100dvh - var(--site-header-h, 32px));
-    --u: min(calc(var(--felt-h) / 328), calc(100vw / 640));
+    /* Less the safe area an installed app keeps clear (site.css body). */
+    --felt-h: calc(
+      100dvh - var(--site-header-h, 32px) - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
+    );
+    --u: min(
+      calc(var(--felt-h) / 328),
+      calc((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 640)
+    );
     position: relative;
     display: block;
     height: var(--felt-h);
