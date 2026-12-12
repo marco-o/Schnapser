@@ -82,6 +82,9 @@ def prep(n):
             pm[12:172, CW - 178:CW - 12] = True
         pm = pm | pm[::-1, ::-1]
         m |= pm
+    if n[0] == 'T':          # the X is drawn as text
+        x0, y0, x1, y1 = TEN_X
+        m[y0:y1, x0:x1] = True; m[CH-y1:CH-y0, CW-x1:CW-x0] = True
     if n in ('Ts', 'Tc'):    # the plant is drawn by hand
         for y0, y1 in [(85, CH // 2), (CH // 2, CH - 85)]:
             m[y0:y1, 165:CW - 165] = True
@@ -130,6 +133,7 @@ def trace_half(img, scale=float(os.environ.get('SC', 1))):
     k = VB_W / (CW * scale)
     return f'<g transform="scale({k:.6f}) translate(-{P} -{P})">{"".join(keep)}</g>'
 
+TEN_X = (195, 22, 258, 86)   # the printed X on the tens (canonical px)
 CAP_FS = 13.5   # one font size (SVG units) for every caption
 
 def text_width(t, fs):
@@ -215,6 +219,11 @@ def card(n):
              f'fill="none" stroke="#7d7d7d" stroke-width="0.9"/>')
     div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#111" stroke-width="0.5"/>'
     caps = ''
+    if n[0] == 'T':   # the X: Times bold, cap height as printed (53 px)
+        k = VB_W / CW
+        c = (f'<text x="{VB_W/2:.1f}" y="{78*k:.1f}" font-size="{80*k:.1f}" font-family="{FONT}" '
+             f'font-weight="bold" fill="#111" text-anchor="middle">X</text>')
+        caps += c + f'<g transform="rotate(180 {VB_W/2} {VB_H/2})">{c}</g>'
     for (x0, y0, x1, y1, text, rot) in CAPS.get(n, []):
         c = caption(x0, y0, x1, y1, text, rot)
         caps += c + f'<g transform="rotate(180 {VB_W/2} {VB_H/2})">{c}</g>'

@@ -41,7 +41,7 @@ PIPS = {
 # the drawn part of each sign inside its 100 x 100 viewBox
 BBOX = {'c': (13, 4, 87, 99), 'd': (8, 4, 92, 96), 'h': (5, 6, 95, 94), 's': (18, 6, 82, 100)}
 
-TEN_SCALE = 0.8
+TEN_SCALE = 0.7
 
 def transform(suit, x0, y0, x1, y1, rot, flip, k=1.0, fill_width=False):
     """SVG transform placing the sign's drawn box on (x0, y0, x1, y1),
@@ -54,7 +54,7 @@ def transform(suit, x0, y0, x1, y1, rot, flip, k=1.0, fill_width=False):
         w, h = h, w
     # uniform: no stretching. Tens fill their column's width (the signs
     # overlap down the column, as printed); the others fit inside the box.
-    if fill_width:   # tens: 80% of the column width, so they look less crowded
+    if fill_width:   # tens: 70% of the column width, so they look less crowded
         sx = sy = TEN_SCALE * ((x1 - x0) * k) / (bh if rot % 180 else bw)
     else:
         sx = sy = min(w / bw, h / bh)
