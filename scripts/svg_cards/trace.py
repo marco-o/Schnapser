@@ -70,7 +70,9 @@ def prep(n):
         pm = pip_mask(n)
         if n[0] == 'T':   # tens: the whole columns
             for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
-                if 160 < x0 < 300: continue   # the middle column: castle/house below
+                if 160 < x0 < 300:   # the middle column: castle/house below, so only the sign's box
+                    pm[max(int(y0) - 3, 0):int(y1) + 3, int(x0) - 4:int(x1) + 4] = True
+                    continue
                 pm[max(int(y0) - 14, 0):(CH // 2 if n in ('Ts', 'Tc') else int(y1) + 16), max(int(x0) - 10, 0):int(x1) + 10] = True
         if n[0] in 'KQJ':   # courts: the old sign's whole box
             for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
