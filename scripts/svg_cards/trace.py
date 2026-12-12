@@ -53,6 +53,16 @@ def prep(n):
     m |= edge & grey
     mid = CH // 2
     m[mid-2:mid+2] |= grey[mid-2:mid+2]
+    # the photo's divider is a thick grey band reaching ~8 px above the
+    # middle: paint it over from the artwork around it, so that only the
+    # thin drawn divider is left
+    band = np.zeros_like(m); band[mid-10:mid+4, E:-E] = True
+    line = band & (sat < 50) & (g > 60) & (g < 235)
+    if n[0] != 'A' and line.any():
+        line = cv2.dilate(line.astype(np.uint8), np.ones((3, 3), np.uint8))
+        f = cv2.inpaint(np.clip(f, 0, 255).astype(np.uint8), line, 5, cv2.INPAINT_TELEA).astype(np.float32)
+        m[mid-2:mid+2] = False
+        m[:E] = m[-E:] = True; m[:, :E] = m[:, -E:] = True
     for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
         for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
             m[b0:b1, a0:a1] = True
@@ -118,30 +128,42 @@ def trace_half(img, scale=float(os.environ.get('SC', 1))):
     k = VB_W / (CW * scale)
     return f'<g transform="scale({k:.6f}) translate(-{P} -{P})">{"".join(keep)}</g>'
 
+CAP_FS = 13.5   # one font size (SVG units) for every caption
+
+def text_width(t, fs):
+    """Natural width of bold Times-like text, in SVG units."""
+    from PIL import ImageFont
+    try:
+        f = ImageFont.truetype('LiberationSerif-Bold.ttf', 200)
+    except OSError:
+        return fs * 0.5 * len(t)
+    return f.getlength(t) * fs / 200
+
 def caption(x0, y0, x1, y1, text, rot):
-    """Caption as text, fitted to its box (canonical px); rot 0, 90 or -90."""
+    """Caption as text in its box (canonical px); rot 0, 90 or -90. Every
+    caption has the same font size; a name too long for its box is only
+    narrowed, not made smaller."""
     k = VB_W / CW
     x0, y0, x1, y1 = x0*k, y0*k, x1*k, y1*k
     lines = text.split('|')
-    style = (f'font-family="{FONT}" font-weight="bold" fill="#1e1e1e" text-anchor="middle" '
-             f'lengthAdjust="spacingAndGlyphs"')
+    fs = CAP_FS
+    style = (f'font-family="{FONT}" font-weight="bold" fill="#1e1e1e" text-anchor="middle"')
+    def fit(t, room):
+        w = text_width(t, fs)
+        return f' textLength="{room:.1f}" lengthAdjust="spacingAndGlyphs"' if w > room else ''
     out = ''
     if rot == 0:
-        fs = (y1 - y0) * 0.72
-        return (f'<text x="{(x0+x1)/2:.1f}" y="{y1 - (y1-y0)*0.25:.1f}" font-size="{fs:.1f}" '
-                f'textLength="{(x1-x0)*0.92:.1f}" {style}>{text}</text>')
+        return (f'<text x="{(x0+x1)/2:.1f}" y="{y1 - (y1-y0)*0.25:.1f}" font-size="{fs}"'
+                f'{fit(text, (x1-x0)*0.95)} {style}>{text}</text>')
     across = (x1 - x0) / len(lines)        # each line's height, across the card
-    fs = across * 0.78
     for i, t in enumerate(lines):
         # baseline position across the card
         if rot == -90:
             bx = x0 + across * (i + 0.78)
         else:
             bx = x1 - across * (i + 0.78)
-        n = len(t)
-        length = min(y1 - y0, fs * 0.5 * n) * 0.95
         out += (f'<text transform="translate({bx:.1f} {(y0+y1)/2:.1f}) rotate({rot})" '
-                f'font-size="{fs:.1f}" textLength="{length:.1f}" {style}>{t}</text>')
+                f'font-size="{fs}"{fit(t, (y1-y0)*0.95)} {style}>{t}</text>')
     return out
 
 def vine(n):
@@ -189,7 +211,7 @@ def card(n):
     frame = (f'<rect x="0.5" y="0.5" width="{VB_W-1}" height="{VB_H-1}" rx="9" fill="#fff"/>'
              f'<rect x="{i:.1f}" y="{i:.1f}" width="{VB_W-2*i:.1f}" height="{VB_H-2*i:.1f}" rx="7" '
              f'fill="none" stroke="#7d7d7d" stroke-width="0.9"/>')
-    div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#7d7d7d" stroke-width="0.9"/>'
+    div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#111" stroke-width="0.5"/>'
     caps = ''
     for (x0, y0, x1, y1, text, rot) in CAPS.get(n, []):
         c = caption(x0, y0, x1, y1, text, rot)
