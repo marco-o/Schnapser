@@ -486,16 +486,18 @@ body {
   .site-page--table .site-result {
     position: absolute;
     z-index: 5;
-    /* 40% down the felt (the score sheet below makes % of .site-game wrong). */
-    top: calc((100vh - var(--site-header-h)) * 0.4);
+    /* At the bottom of the felt, over the player's own hand, so the cards
+       on the table stay in view (the score sheet below makes % of
+       .site-game wrong, so the felt's height is worked out). */
+    top: calc(100vh - var(--site-header-h));
     top: calc(
-      (100dvh - var(--site-header-h) - env(safe-area-inset-top, 0px) -
-          env(safe-area-inset-bottom, 0px)) * 0.4
+      100dvh - var(--site-header-h) - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
     );
     left: 50%;
     max-width: 70%;
     margin: 0;
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, calc(-100% - 8px));
     box-shadow: 0 4px 16px var(--color-shadow);
     font-size: 0.9em;
     pointer-events: none;
