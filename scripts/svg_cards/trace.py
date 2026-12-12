@@ -1,10 +1,12 @@
 """Traces the rebuilt cards (WORK/hy_XX.png) into SVG card faces:
 vectorized artwork, a clean frame and divider, and captions as text."""
 import cv2, numpy as np, re, sys, io, os, json
+import vtracer
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get('WORK', '/tmp/svgcards')  # intermediate pictures
-import vtracer
+sys.path.insert(0, HERE)
+from pips import PIPS, transform
 from PIL import Image
 OUT = sys.argv[1]; only = sys.argv[2:]
 CW, CH = 452, 732           # canonical size of a rebuilt card (frame + 6px)
@@ -13,6 +15,17 @@ INSET = 6
 FONT = "'Times New Roman',Times,serif"
 SRC = os.environ.get('SRC', 'hy')
 CAPS = json.load(open(os.path.join(HERE, 'captions.json'))) if os.path.exists(os.path.join(HERE, 'captions.json')) else {}
+
+def pip_mask(n):
+    """Pixels the placed suit signs cover (top half), grown a little."""
+    import cairosvg
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CW} {CH}" width="{CW}" height="{CH}">'
+           f'<defs>{suit_defs(n)}</defs>'
+           + ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, fill_width=n.startswith("T"))}"/>'
+                     for p in PIPS[n]) + '</svg>')
+    png = cairosvg.svg2png(bytestring=svg.encode())
+    a = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)[..., 3] > 10
+    return cv2.dilate(a.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool)
 
 def prep(n):
     im = cv2.imread(f'{WORK}/{SRC}_{n}.png')
@@ -40,9 +53,33 @@ def prep(n):
     m |= edge & grey
     mid = CH // 2
     m[mid-2:mid+2] |= grey[mid-2:mid+2]
+    # the photo's divider is a thick grey band reaching ~8 px above the
+    # middle: paint it over from the artwork around it, so that only the
+    # thin drawn divider is left
+    band = np.zeros_like(m); band[mid-10:mid+4, E:-E] = True
+    line = band & (sat < 50) & (g > 60) & (g < 235)
+    if n[0] != 'A' and line.any():
+        line = cv2.dilate(line.astype(np.uint8), np.ones((3, 3), np.uint8))
+        f = cv2.inpaint(np.clip(f, 0, 255).astype(np.uint8), line, 5, cv2.INPAINT_TELEA).astype(np.float32)
+        m[mid-2:mid+2] = False
+        m[:E] = m[-E:] = True; m[:, :E] = m[:, -E:] = True
     for (x0, y0, x1, y1, *_ ) in CAPS.get(n, []):   # captions: drawn as text
         for a0, b0, a1, b1 in [(x0, y0, x1, y1), (CW-x1, CH-y1, CW-x0, CH-y0)]:
             m[b0:b1, a0:a1] = True
+    if PIPS.get(n):   # suit signs: drawn as vectors, so their old pixels go
+        pm = pip_mask(n)
+        if n[0] == 'T':   # tens: the whole columns
+            for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
+                if 160 < x0 < 300: continue   # the middle column: castle/house below
+                pm[max(int(y0) - 14, 0):(CH // 2 if n in ('Ts', 'Tc') else int(y1) + 16), max(int(x0) - 10, 0):int(x1) + 10] = True
+        if n[0] in 'KQJ':   # courts: the old sign's whole box
+            for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
+                pm[max(int(y0) - 3, 0):int(y1) + 3, max(int(x0) - 3, 0):int(x1) + 3] = True
+        if n[0] == 'A':   # aces: clear both top corners down to the scene
+            pm[12:172, 12:178] = True
+            pm[12:172, CW - 178:CW - 12] = True
+        pm = pm | pm[::-1, ::-1]
+        m |= pm
     if n in ('Ts', 'Tc'):    # the plant is drawn by hand
         for y0, y1 in [(85, CH // 2), (CH // 2, CH - 85)]:
             m[y0:y1, 165:CW - 165] = True
@@ -91,30 +128,42 @@ def trace_half(img, scale=float(os.environ.get('SC', 1))):
     k = VB_W / (CW * scale)
     return f'<g transform="scale({k:.6f}) translate(-{P} -{P})">{"".join(keep)}</g>'
 
+CAP_FS = 13.5   # one font size (SVG units) for every caption
+
+def text_width(t, fs):
+    """Natural width of bold Times-like text, in SVG units."""
+    from PIL import ImageFont
+    try:
+        f = ImageFont.truetype('LiberationSerif-Bold.ttf', 200)
+    except OSError:
+        return fs * 0.5 * len(t)
+    return f.getlength(t) * fs / 200
+
 def caption(x0, y0, x1, y1, text, rot):
-    """Caption as text, fitted to its box (canonical px); rot 0, 90 or -90."""
+    """Caption as text in its box (canonical px); rot 0, 90 or -90. Every
+    caption has the same font size; a name too long for its box is only
+    narrowed, not made smaller."""
     k = VB_W / CW
     x0, y0, x1, y1 = x0*k, y0*k, x1*k, y1*k
     lines = text.split('|')
-    style = (f'font-family="{FONT}" font-weight="bold" fill="#1e1e1e" text-anchor="middle" '
-             f'lengthAdjust="spacingAndGlyphs"')
+    fs = CAP_FS
+    style = (f'font-family="{FONT}" font-weight="bold" fill="#1e1e1e" text-anchor="middle"')
+    def fit(t, room):
+        w = text_width(t, fs)
+        return f' textLength="{room:.1f}" lengthAdjust="spacingAndGlyphs"' if w > room else ''
     out = ''
     if rot == 0:
-        fs = (y1 - y0) * 0.72
-        return (f'<text x="{(x0+x1)/2:.1f}" y="{y1 - (y1-y0)*0.25:.1f}" font-size="{fs:.1f}" '
-                f'textLength="{(x1-x0)*0.92:.1f}" {style}>{text}</text>')
+        return (f'<text x="{(x0+x1)/2:.1f}" y="{y1 - (y1-y0)*0.25:.1f}" font-size="{fs}"'
+                f'{fit(text, (x1-x0)*0.95)} {style}>{text}</text>')
     across = (x1 - x0) / len(lines)        # each line's height, across the card
-    fs = across * 0.78
     for i, t in enumerate(lines):
         # baseline position across the card
         if rot == -90:
             bx = x0 + across * (i + 0.78)
         else:
             bx = x1 - across * (i + 0.78)
-        n = len(t)
-        length = min(y1 - y0, fs * 0.5 * n) * 0.95
         out += (f'<text transform="translate({bx:.1f} {(y0+y1)/2:.1f}) rotate({rot})" '
-                f'font-size="{fs:.1f}" textLength="{length:.1f}" {style}>{t}</text>')
+                f'font-size="{fs}"{fit(t, (y1-y0)*0.95)} {style}>{t}</text>')
     return out
 
 def vine(n):
@@ -135,24 +184,40 @@ def vine(n):
     k = VB_W / CW
     return f'<g transform="scale({k:.6f})">{"".join(p)}</g>'
 
+def suit_defs(n):
+    used = sorted({p[0] for p in PIPS.get(n, [])})
+    out = ''
+    for su in used:
+        src = open(os.path.join(HERE, '..', '..', 'client', 'public', 'suits', f'{su}.svg')).read()
+        inner = re.search(r'<svg[^>]*>(.*)</svg>', src, re.S).group(1)
+        inner = re.sub(r'id="(\w+)"', lambda m: f'id="{su}_{m.group(1)}"', inner)
+        inner = re.sub(r'url\(#(\w+)\)', lambda m: f'url(#{su}_{m.group(1)})', inner)
+        out += f'<symbol id="suit_{su}" viewBox="0 0 100 100" overflow="visible">{inner}</symbol>'
+    return out
+
+def pips(n):
+    k = VB_W / CW
+    return ''.join(f'<use href="#suit_{p[0]}" width="100" height="100" transform="{transform(*p, k=k, fill_width=n.startswith("T"))}"/>'
+                   for p in PIPS.get(n, []))
+
 def card(n):
     img = prep(n)
     if n[0] == 'A' or True:
         top = img[:CH // 2]
-        half = (vine(n) if n in ('Ts', 'Tc') else '') + trace_half(top)
+        half = (vine(n) if n in ('Ts', 'Tc') else '') + trace_half(top) + pips(n)
         art = (f'<g id="h">{half}</g>'
                f'<use href="#h" transform="rotate(180 {VB_W/2} {VB_H/2})"/>')
     i = INSET * VB_W / CW
     frame = (f'<rect x="0.5" y="0.5" width="{VB_W-1}" height="{VB_H-1}" rx="9" fill="#fff"/>'
              f'<rect x="{i:.1f}" y="{i:.1f}" width="{VB_W-2*i:.1f}" height="{VB_H-2*i:.1f}" rx="7" '
              f'fill="none" stroke="#7d7d7d" stroke-width="0.9"/>')
-    div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#7d7d7d" stroke-width="0.9"/>'
+    div = '' if n[0] == 'A' else f'<path d="M{i:.1f} {VB_H/2}H{VB_W-i:.1f}" stroke="#111" stroke-width="0.5"/>'
     caps = ''
     for (x0, y0, x1, y1, text, rot) in CAPS.get(n, []):
         c = caption(x0, y0, x1, y1, text, rot)
         caps += c + f'<g transform="rotate(180 {VB_W/2} {VB_H/2})">{c}</g>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VB_W} {VB_H}">'
-            f'{frame}{art}{div}{caps}</svg>\n')
+            f'<defs>{suit_defs(n)}</defs>{frame}{art}{div}{caps}</svg>\n')
 
 names = [c+s for s in 'hdsc' for c in 'ATKQJ']
 for n in names:
