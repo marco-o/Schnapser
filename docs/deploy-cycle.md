@@ -27,12 +27,22 @@ Then the local server serves the new client (see the README, "Running it"). The 
 client again from `client/` inside Docker, so a change in `client/public/` or
 `client/src/` reaches the site even if you skip this step.
 
-## 1. On the laptop: tag the version and build the image
+## 1. On the laptop: name the version and build the image
 
-Every deployed version gets a git tag, and the image gets the same tag, so
-the server always runs a named version instead of whatever `:latest` was
-last. Tags are dated, `vYYYY.MM.DD`, with `.2`, `.3`, … for a second or
-third deploy on the same day.
+The image is named after the site's commit, with the output of
+`git describe --tags`, so the server always runs a named version instead of
+whatever `:latest` was last. On a tagged commit that is the tag itself
+(`v1.0`); after it, the tag, the number of commits since and the commit's
+hash (`v1.0-3-g9ee0d1a`). Tag a commit (`git tag -a v1.1 -m ...`, then
+`git push origin v1.1`) whenever you want a round name; it is not needed for
+every deploy.
+
+`git describe --tags` needs at least one tag in the repository. The first
+time only:
+
+```bash
+git tag -a v1.0 -m "First tagged version" && git push origin v1.0
+```
 
 From the site's checkout, with `open_spiel/` (branch `schnaps`) next to it and
 the three models in `models/`:
@@ -42,9 +52,8 @@ cd ~/git/Schnapser
 git switch master
 git pull --ff-only
 git status --short                 # should print nothing: commit or stash first
-TAG=v$(date +%Y.%m.%d)             # e.g. v2026.12.13; add .2 if it exists already
-git tag -a "$TAG" -m "Deployed $TAG"
-git push origin "$TAG"
+TAG=$(git describe --tags)         # e.g. v1.0-3-g9ee0d1a
+echo "$TAG"
 ```
 
 Then build the image with both tags, `schnaps-web:$TAG` and
@@ -66,10 +75,10 @@ docker build -f Schnapser/deploy/Dockerfile --build-arg SITE=Schnapser \
 ```
 
 The image takes the `open_spiel/` tree and `models/` as they are on disk,
-uncommitted changes included (the tag only names the site's commit). Only the
-changed layers are rebuilt; the first build compiles pyspiel (about 15
-minutes). A shell that is closed loses `$TAG`: set it again with
-`TAG=$(git describe --tags --abbrev=0)`.
+uncommitted changes included (the name only says which commit of the site
+it is: build from a clean checkout). Only the changed layers are rebuilt; the
+first build compiles pyspiel (about 15 minutes). A shell that is closed loses
+`$TAG`: in `~/git/Schnapser`, set it again with `TAG=$(git describe --tags)`.
 
 To check that the new client is in the image (for example after a change in
 `client/public/`):
@@ -127,9 +136,9 @@ first, so you know where to go back:
 ```bash
 ssh deploy@your-server
 cd ~/schnaps
-grep SCHNAPS_TAG .env                    # the running version, e.g. v2026.12.06
+grep SCHNAPS_TAG .env                    # the running version, e.g. v1.0-1-g82672da
 docker image ls schnaps-web              # the new tag should be listed
-sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v2026.12.13 >> .env   # the new tag
+sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v1.0-3-g9ee0d1a >> .env   # the new $TAG
 docker compose up -d                     # recreates the site with the new image
 docker compose ps                        # "healthy" after about a minute and a half
 docker compose logs --tail 30 schnaps
@@ -147,7 +156,7 @@ Keep the last two or three versions on the server and remove older ones:
 
 ```bash
 docker image ls schnaps-web
-docker image rm schnaps-web:v2026.11.29  # an old tag no longer needed
+docker image rm schnaps-web:v1.0  # an old version no longer needed
 docker image prune -f                    # drops untagged images
 ```
 
@@ -157,7 +166,7 @@ On the server, put the previous tag back in `.env` and recreate the site:
 
 ```bash
 cd ~/schnaps
-sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v2026.12.06 >> .env   # the old tag
+sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v1.0-1-g82672da >> .env   # the old version
 docker compose up -d
 ```
 

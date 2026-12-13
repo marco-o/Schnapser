@@ -316,9 +316,9 @@ two sites at the same `schnaps.db`.
 files, set the domain, start. The domain's DNS must point at the server,
 with ports 80 and 443 open.
 
-The server runs a tagged image, never `:latest`: tag the commit and build
-with `scripts/build_image.sh -t schnaps-web:<tag>` (`docs/deploy-cycle.md`,
-step 1), then:
+The server runs a named image, never `:latest`: build it with
+`scripts/build_image.sh -t schnaps-web:$(git describe --tags)`
+(`docs/deploy-cycle.md`, step 1), then:
 
 ```powershell
 docker save schnaps-web:<tag> | ssh user@server docker load
@@ -328,7 +328,7 @@ scp deploy/docker-compose.yml deploy/Caddyfile user@server:schnaps/
 ```bash
 cd ~/schnaps
 echo SCHNAPS_DOMAIN=schnaps.example.eu > .env
-echo SCHNAPS_TAG=v2026.12.13 >> .env   # the image's tag (docs/deploy-cycle.md)
+echo SCHNAPS_TAG=v1.0-3-g9ee0d1a >> .env   # git describe --tags of the image (docs/deploy-cycle.md)
 mkdir -p data/db && sudo chown -R 1000:1000 data
 docker compose up -d
 docker compose exec schnaps python -m schnaps_web.tools.set_admin   # once
