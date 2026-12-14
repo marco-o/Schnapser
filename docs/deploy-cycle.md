@@ -27,26 +27,62 @@ Then the local server serves the new client (see the README, "Running it"). The 
 client again from `client/` inside Docker, so a change in `client/public/` or
 `client/src/` reaches the site even if you skip this step.
 
-## 1. On the laptop: build the image
+## 1. On the laptop: tag the version and build the image
+
+Every deployed version gets a git tag, and the image gets the same tag, so
+the server always runs a named version instead of whatever `:latest` was
+last. Tags are dated, `vYYYY.MM.DD`, with `.2`, `.3`, … for a second or
+third deploy on the same day.
 
 From the site's checkout, with `open_spiel/` (branch `schnaps`) next to it and
 the three models in `models/`:
 
 ```bash
 cd ~/git/Schnapser
+git switch master
 git pull --ff-only
-scripts/build_image.sh
+git status --short                 # should print nothing: commit or stash first
+TAG=v$(date +%Y.%m.%d)             # e.g. v2026.12.13; add .2 if it exists already
+git tag -a "$TAG" -m "Deployed $TAG"
+git push origin "$TAG"
 ```
 
-The image is `schnaps-web:latest`. It takes the `open_spiel/` tree and
-`models/` as they are on disk, uncommitted changes included. Only the changed
-layers are rebuilt; the first build compiles pyspiel (about 15 minutes).
+Then build the image with both tags, `schnaps-web:$TAG` and
+`schnaps-web:latest` (`build_image.sh` passes extra options on to
+`docker build`):
+
+```bash
+scripts/build_image.sh -t "schnaps-web:$TAG"
+docker image ls schnaps-web        # the new $TAG and latest, same IMAGE ID
+```
+
+Without the script, the same build is (run from `~/git`, the folder that holds
+`Schnapser/` and `open_spiel/`):
+
+```bash
+cd ~/git
+docker build -f Schnapser/deploy/Dockerfile --build-arg SITE=Schnapser \
+  -t "schnaps-web:$TAG" -t schnaps-web:latest .
+```
+
+The image takes the `open_spiel/` tree and `models/` as they are on disk,
+uncommitted changes included (the tag only names the site's commit). Only the
+changed layers are rebuilt; the first build compiles pyspiel (about 15
+minutes). A shell that is closed loses `$TAG`: set it again with
+`TAG=$(git describe --tags --abbrev=0)`.
+
+To check that the new client is in the image (for example after a change in
+`client/public/`):
+
+```bash
+docker run --rm "schnaps-web:$TAG" ls /app/client/dist
+```
 
 Optional, try it first on another port (the site needs about a minute to load
 the bots):
 
 ```bash
-docker run --rm -p 8010:8000 -v schnaps-test:/data schnaps-web
+docker run --rm -p 8010:8000 -v schnaps-test:/data "schnaps-web:$TAG"
 # open http://localhost:8010, Ctrl-C to stop, then: docker volume rm schnaps-test
 ```
 
@@ -62,25 +98,18 @@ scp "deploy@your-server:schnaps/data/nightly/*" ~/schnaps-backups/
 
 ## 3. Upload the image
 
-First keep the running version on the server, so you can go back to it:
+Stream the tagged image straight into the server's Docker (a few hundred MB):
 
 ```bash
-ssh deploy@your-server 'docker tag schnaps-web:latest schnaps-web:previous'
+docker save "schnaps-web:$TAG" | gzip | ssh deploy@your-server 'gunzip | docker load'
 ```
 
-Then stream the new image straight into the server's Docker (a few hundred
-MB):
+Or as a file, which you can keep:
 
 ```bash
-docker save schnaps-web:latest | gzip | ssh deploy@your-server 'gunzip | docker load'
-```
-
-Or as a file, which you can keep as the previous version:
-
-```bash
-docker save schnaps-web:latest | gzip > schnaps-web.tar.gz
-scp schnaps-web.tar.gz deploy@your-server:schnaps/
-ssh deploy@your-server 'docker load < ~/schnaps/schnaps-web.tar.gz'
+docker save "schnaps-web:$TAG" | gzip > "schnaps-web-$TAG.tar.gz"
+scp "schnaps-web-$TAG.tar.gz" deploy@your-server:schnaps/
+ssh deploy@your-server "docker load < ~/schnaps/schnaps-web-$TAG.tar.gz"
 ```
 
 If `deploy/docker-compose.yml` or `deploy/Caddyfile` changed, copy them too:
@@ -89,33 +118,66 @@ If `deploy/docker-compose.yml` or `deploy/Caddyfile` changed, copy them too:
 scp deploy/docker-compose.yml deploy/Caddyfile deploy@your-server:schnaps/
 ```
 
-## 4. Restart the site (on the server)
+## 4. Switch the site to the new version (on the server)
+
+`docker-compose.yml` runs `schnaps-web:${SCHNAPS_TAG}`, and `SCHNAPS_TAG`
+lives in `~/schnaps/.env` next to `SCHNAPS_DOMAIN`. Note the running version
+first, so you know where to go back:
 
 ```bash
 ssh deploy@your-server
 cd ~/schnaps
-docker compose up -d          # recreates the site with the new image
-docker compose ps             # "healthy" after about a minute and a half
+grep SCHNAPS_TAG .env                    # the running version, e.g. v2026.12.06
+docker image ls schnaps-web              # the new tag should be listed
+sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v2026.12.13 >> .env   # the new tag
+docker compose up -d                     # recreates the site with the new image
+docker compose ps                        # "healthy" after about a minute and a half
 docker compose logs --tail 30 schnaps
-docker image prune -f         # drops untagged images (keeps :previous)
 ```
+
+Check from anywhere that the new client is served, e.g.
+`curl -sI https://your.domain/manifest.webmanifest` (content type
+`application/manifest+json`).
 
 Running tables are lost at the restart (tables live in memory); accounts,
 ratings and the set log are kept in `data/db/schnaps.db`. Pick a moment when
 nobody is playing.
 
+Keep the last two or three versions on the server and remove older ones:
+
+```bash
+docker image ls schnaps-web
+docker image rm schnaps-web:v2026.11.29  # an old tag no longer needed
+docker image prune -f                    # drops untagged images
+```
+
 ## Going back to the previous version
 
-On the server, with the `previous` tag from step 3:
+On the server, put the previous tag back in `.env` and recreate the site:
 
 ```bash
 cd ~/schnaps
-docker tag schnaps-web:previous schnaps-web:latest
+sed -i '/^SCHNAPS_TAG=/d' .env && echo SCHNAPS_TAG=v2026.12.06 >> .env   # the old tag
 docker compose up -d
 ```
 
 If the new version damaged the database, load the copy from
 step 2 with the admin's **Upload…** button.
+
+## First switch from `:latest` to tags
+
+A server set up before the tags runs `schnaps-web:latest`. Copy the new
+`deploy/docker-compose.yml` to it (step 3), then give the running image a tag
+so you can go back to it, and add `SCHNAPS_TAG` to `.env`:
+
+```bash
+cd ~/schnaps
+docker tag schnaps-web:latest schnaps-web:pre-tags
+echo SCHNAPS_TAG=pre-tags >> .env
+docker compose up -d                     # same image as before, now by tag
+```
+
+From then on, follow steps 1 to 4.
 
 ## Notes
 
