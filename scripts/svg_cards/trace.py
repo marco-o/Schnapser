@@ -74,6 +74,9 @@ def prep(n):
                     pm[max(int(y0) - 3, 0):int(y1) + 3, int(x0) - 4:int(x1) + 4] = True
                     continue
                 pm[max(int(y0) - 14, 0):(CH // 2 if n in ('Ts', 'Tc') else int(y1) + 16), max(int(x0) - 10, 0):int(x1) + 10] = True
+                if n == 'Td':   # the old last bell's ring, below the new column
+                    cx = int((x0 + x1) / 2)
+                    pm[int(y1):356, cx - 16:cx + 16] = True
         if n[0] in 'KQJ':   # courts: the old sign's whole box
             for (su, x0, y0, x1, y1, rot, fl) in PIPS[n]:
                 pm[max(int(y0) - 3, 0):int(y1) + 3, max(int(x0) - 3, 0):int(x1) + 3] = True
