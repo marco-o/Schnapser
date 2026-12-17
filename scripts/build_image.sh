@@ -14,5 +14,6 @@ case "$NAME" in
   schnaps-web|Schnapser) ;;
   *) echo "deploy/Dockerfile.dockerignore lets through schnaps-web/ or Schnapser/, not $NAME/" >&2; exit 1 ;;
 esac
-exec docker build -f "$SITE/deploy/Dockerfile" --build-arg SITE="$NAME" \
+VERSION="$(git -C "$SITE" describe --tags --always --dirty 2>/dev/null || echo unknown)"
+exec docker build -f "$SITE/deploy/Dockerfile" --build-arg SITE="$NAME" --build-arg VERSION="$VERSION" \
   -t schnaps-web:latest "$@" "$PARENT"
