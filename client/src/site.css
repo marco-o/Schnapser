@@ -55,6 +55,17 @@ body {
   margin: 8px 0 16px;
 }
 
+/* The client's version in the lobby's top right corner, like the date on
+   a letter. */
+.site-version {
+  margin: 0 0 -1.4em;
+  color: var(--color-text-muted);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 0.85em;
+  font-style: italic;
+  text-align: right;
+}
+
 .site-card {
   margin: 0 0 12px;
   padding: 12px 14px;

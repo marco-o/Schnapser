@@ -160,6 +160,9 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
 
   return (
     <main className="site-page">
+      <p className="site-version" title="git describe --tags">
+        {__APP_VERSION__}
+      </p>
       <h1 className="site-title">
         {tr('siteTitle')}
       </h1>

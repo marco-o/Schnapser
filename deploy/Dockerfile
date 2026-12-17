@@ -40,6 +40,10 @@ ARG SITE=schnaps-web
 # --- 1. the client (client/dist) ----------------------------------------------
 FROM node:22-trixie-slim AS client
 ARG SITE
+# The version the lobby shows (no .git here): scripts/build_image.sh passes
+# `git describe --tags`.
+ARG VERSION=unknown
+ENV SCHNAPS_VERSION=${VERSION}
 WORKDIR /src
 COPY ${SITE}/client/package.json ${SITE}/client/package-lock.json ./
 RUN npm ci --no-audit --no-fund
