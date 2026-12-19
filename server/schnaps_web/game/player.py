@@ -124,6 +124,7 @@ class SchnapsPlayerPolicy(types.Policy):
     self.played = (
         bidding.load_played_table() if self.played_prior > 0 else None
     )
+    self.lomt_trump = bidding.load_lomt_trump_table()
     extra = {} if played_prior is None else {"played_prior": played_prior}
     normal = self.parts["normal"].spec
     self.spec = types.PolicySpec(
@@ -240,6 +241,7 @@ class SchnapsPlayerPolicy(types.Policy):
         self.value_fn(params, carry, step, key),
         self.played,
         max(self.played_prior, 1e-9),
+        self.lomt_trump,
     )
     ctx = bidding.BidContext(
         info=info,
