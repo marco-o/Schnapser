@@ -366,9 +366,9 @@ export const STRINGS = {
   flagDeal: {en: '⚑ Flag deal', de: '⚑ Spiel markieren', it: '⚑ Segna mano'},
   flagDealOn: {en: '⚑ Flagged', de: '⚑ Markiert', it: '⚑ Segnata'},
   flagDealHint: {
-    en: 'Flag this deal to look at it later (the lobby lists flagged deals)',
-    de: 'Spiel markieren, um es später anzusehen (die Lobby listet markierte Spiele)',
-    it: 'Segna questa mano per rivederla dopo (la sala elenca le mani segnate)',
+    en: 'Flag this deal so the admin can look at it later',
+    de: 'Spiel markieren, damit der Admin es später ansehen kann',
+    it: "Segna questa mano perché l'admin possa rivederla",
   },
   dealDetails: {en: 'Deal details', de: 'Spieldetails', it: 'Dettagli mano'},
   dealLog: {en: 'Deal log', de: 'Spielprotokoll', it: 'Registro delle mani'},
