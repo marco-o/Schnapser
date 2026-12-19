@@ -578,3 +578,76 @@ body {
     font-size: 0.8em;
   }
 }
+
+/* The deal page (/deal/<match>/<n>) and the lobby's deal lists. */
+.site-deal__hands,
+.site-deal__tricks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.site-deal__hands li,
+.site-deal__trick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.site-deal__who {
+  min-width: 9em;
+  font-weight: 600;
+}
+
+.site-deal__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.site-deal__card {
+  width: 48px;
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+.site-deal__card[data-trump='true'] {
+  box-shadow: 0 0 0 2px #c9a227;
+}
+
+.site-deal__play {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.8em;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.site-deal__play[data-winner='true'] {
+  background: color-mix(in srgb, #2e7d32 22%, transparent);
+}
+
+.site-deal__odd {
+  display: inline-block;
+  margin-right: 10px;
+  white-space: nowrap;
+}
+
+.site-deal__odd[data-chosen='true'] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.site-deal__bids td {
+  vertical-align: top;
+}
+
+.site-flag[aria-pressed='true'] {
+  background: #c62828;
+  color: #fff;
+}

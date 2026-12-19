@@ -36,6 +36,7 @@ import {
 } from '../net/api.ts';
 import {SEAT_NUMBERS, pairNames, phaseLabel, seatChoice} from '../table/labels.ts';
 import {AccountCard} from './account.tsx';
+import {DealsCard} from './deals.tsx';
 import {RatingsCard} from './ratings.tsx';
 
 export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element {
@@ -313,6 +314,8 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
           </ul>
         )}
       </section>
+
+      {admin && who && <DealsCard lang={lang} tr={tr} adminKey={who.key} go={go} />}
 
       {/* Hidden by the admin: gone for players; the admin still sees it. */}
       {(showRatings || admin) && (

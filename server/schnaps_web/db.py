@@ -19,8 +19,11 @@ empty: an in-memory database, for tests). Tables:
                the newest MAX_LOGGED_DEALS): id, time, match, table_name,
                contract, and entry, the deal as JSON: the players, the
                hands as dealt, every move (a bot's bids with the value it
-               gave each bid it could make) and the result. Read it with
-               `python -m schnaps_web.tools.deals`.
+               gave each bid it could make, every bid's contract success
+               chances), the tricks and the result. Read it with
+               `python -m schnaps_web.tools.deals`, or on the deal page
+               (/deal/<match>/<number>, the admin's). Flagged deals are
+               dropped like the others.
   settings     key (primary key), value (JSON): the site settings the
                admin changes (SETTING_DEFAULTS: show_ratings); may be
                missing from an uploaded older database.
@@ -140,7 +143,13 @@ CREATE TABLE IF NOT EXISTS settings (
 OPTIONAL_TABLES = frozenset({"settings", "deals"})
 
 #: The most deals the deal log keeps (Db.record_deal drops the oldest).
-MAX_LOGGED_DEALS = 20_000
+MAX_LOGGED_DEALS = 5_000
+
+#: The most deals one listing returns (Db.deal_list).
+MAX_LISTED_DEALS = 100
+
+#: SQL: a logged deal nobody flagged (its "flagged" missing or empty).
+_NOT_FLAGGED = "coalesce(json_array_length(entry, '$.flagged'), 0) = 0"
 
 #: The site settings the admin changes (Db.settings): name -> default.
 SETTING_DEFAULTS = {"show_ratings": True}
@@ -544,6 +553,65 @@ class Db:
           "DELETE FROM deals WHERE id <= (SELECT MAX(id) FROM deals) - ?",
           (MAX_LOGGED_DEALS,),
       )
+
+  def deal(self, match: str, number: int) -> Optional[dict]:
+    """The logged deal `number` (from 1) of the match `match`, or None."""
+    with self._lock:
+      row = self._conn.execute(
+          "SELECT entry FROM deals WHERE match = ?"
+          " AND json_extract(entry, '$.number') = ? ORDER BY id DESC LIMIT 1",
+          (match, number),
+      ).fetchone()
+    return json.loads(row["entry"]) if row else None
+
+  def flag_deal(self, match: str, number: int, flagged: list) -> bool:
+    """Sets the seats that flagged a logged deal; False if it is not there."""
+    with self._lock, self._conn:
+      cur = self._conn.execute(
+          "UPDATE deals SET entry = json_set(entry, '$.flagged', json(?))"
+          " WHERE match = ? AND json_extract(entry, '$.number') = ?",
+          (json.dumps(flagged), match, number),
+      )
+    return cur.rowcount > 0
+
+  def deal_list(self, limit: int = 50, flagged: bool = False,
+                player: Optional[str] = None, offset: int = 0) -> list[dict]:
+    """The newest logged deals first, at most `limit` (1..MAX_LISTED_DEALS)
+    after skipping `offset`, as summaries: {"match", "number", "set_number", "time", "table",
+    "players" (names by seat), "contract", "declarer", "flecks", "winner",
+    "points", "flagged"}. `flagged`: only flagged ones; `player`: only
+    those with a seat of that name (any case)."""
+    limit = max(1, min(int(limit), MAX_LISTED_DEALS))
+    offset = max(0, int(offset))
+    where, args = [], []
+    if flagged:
+      where.append("NOT " + _NOT_FLAGGED)
+    if player:
+      where.append(
+          "EXISTS (SELECT 1 FROM json_each(entry, '$.players') p"
+          " WHERE lower(json_extract(p.value, '$.name')) = lower(?))")
+      args.append(player.strip())
+    sql = "SELECT entry FROM deals"
+    if where:
+      sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+    with self._lock:
+      rows = self._conn.execute(sql, (*args, limit, offset)).fetchall()
+    out = []
+    for r in rows:
+      e = json.loads(r["entry"])
+      out.append({
+          "match": e.get("match"),
+          "number": e.get("number"),
+          "set_number": e.get("set_number"),
+          "time": e.get("time"),
+          "table": e.get("table"),
+          "players": [p.get("name") for p in e.get("players") or []],
+          **{k: e.get(k) for k in
+             ("contract", "declarer", "flecks", "winner", "points")},
+          "flagged": e.get("flagged") or [],
+      })
+    return out
 
   def deals(self, limit: int = 20, contract: Optional[str] = None,
             table: Optional[str] = None) -> list[dict]:

@@ -131,6 +131,12 @@ export interface TableSnapshot {
   readonly isCreator: boolean;
   readonly seats: readonly SeatInfo[];
   readonly match: MatchInfo | null;
+  /** The match's id in the deal log (its deals: /deal/<matchId>/<n>). */
+  readonly matchId?: string | null;
+  /** The current (or just ended) deal's place in the deal log. */
+  readonly dealRef?: DealRef | null;
+  /** Whether you flagged the current (or just ended) deal. */
+  readonly flagged?: boolean;
   readonly ratings?: PairRatings;
   readonly dealer: number | null;
   readonly toMove: number | null;
@@ -147,6 +153,76 @@ export interface TableSnapshot {
   readonly bots: ReadonlyArray<{readonly name: string; readonly label: string}>;
   /** Between deals: the table seats holding the next deal back ("Wait"). */
   readonly waiting?: readonly number[];
+}
+
+/** Where a deal is in the deal log: /deal/<match>/<number>. */
+export interface DealRef {
+  readonly match: string;
+  readonly number: number;
+}
+
+export const dealPath = (ref: DealRef) =>
+  `/deal/${encodeURIComponent(ref.match)}/${ref.number}`;
+
+/** A logged deal in a list (GET /api/deals; db.Db.deal_list). */
+export interface DealSummary extends DealRef {
+  readonly set_number: number;
+  readonly time: string;
+  readonly table: string;
+  readonly players: readonly string[];
+  readonly contract: string;
+  readonly declarer: number | null;
+  readonly flecks: number;
+  readonly winner: number;
+  readonly points: number;
+  /** The table seats that flagged it. */
+  readonly flagged: readonly number[];
+}
+
+/** One move of a logged deal (server deal.Deal.apply). */
+export interface LoggedMove {
+  /** The table seat. */
+  readonly seat: number;
+  readonly action: number;
+  /** "Trump: Herz", "Pass", "Lomt", "Play Herz As", "Declare 40, lead …". */
+  readonly text: string;
+  readonly by: string;
+  /** A bot's bid: the expected points for its pair of each bid it could make. */
+  readonly why?: {readonly values?: Readonly<Record<string, number>>};
+  /** The success chance of each contract the mover could call (null: no table). */
+  readonly chances?: Readonly<Record<string, number | null>>;
+  /** The chance to win the Normal game the Fleck button showed. */
+  readonly fleckChance?: number;
+}
+
+/** A whole logged deal (GET /api/deals/<match>/<number>). */
+export interface LoggedDeal extends DealResult {
+  readonly time: string;
+  readonly match: string;
+  readonly table: string;
+  readonly players: ReadonlyArray<{
+    readonly name: string;
+    readonly kind: string;
+    readonly bot: string | null;
+  }>;
+  readonly needBefore?: readonly number[];
+  readonly trump: string | null;
+  /** The hands as dealt, by table seat (card codes, "Th"). */
+  readonly hands: ReadonlyArray<readonly string[]>;
+  readonly moves: readonly LoggedMove[];
+  /** Missing in deals logged before tricks were kept. */
+  readonly tricks?: ReadonlyArray<{
+    readonly cards: ReadonlyArray<{readonly seat: number; readonly card: string}>;
+    readonly winner: number | null;
+  }>;
+  readonly declarations?: ReadonlyArray<{
+    readonly seat: number;
+    readonly suit: string;
+    readonly points: number;
+    readonly trick: number;
+  }>;
+  readonly shown?: readonly number[];
+  readonly flagged?: readonly number[];
 }
 
 /** One table chat line (Table.chat on the server). */
@@ -339,6 +415,31 @@ export const api = {
   /** Every rated pair; none while the admin hides them, except for the admin. */
   ratings: (key?: string | null) => call<PairStanding[]>('GET', '/api/ratings', undefined, null, key),
   settings: () => call<SiteSettings>('GET', '/api/settings'),
+  /** The admin: logged deals, newest first, `limit` after skipping `offset`
+   *  (only flagged ones with `flagged`); `more`: older ones follow. */
+  deals: (key: string, flagged: boolean, offset: number, limit = 50) => {
+    const q = new URLSearchParams({limit: String(limit), offset: String(offset)});
+    if (flagged) q.set('flagged', '1');
+    return call<{deals: DealSummary[]; more: boolean}>(
+      'GET',
+      `/api/deals?${q.toString()}`,
+      undefined,
+      null,
+      key,
+    );
+  },
+  /** The admin: one whole logged deal. */
+  deal: (ref: DealRef, key: string | null) =>
+    call<LoggedDeal>(
+      'GET',
+      `/api/deals/${encodeURIComponent(ref.match)}/${ref.number}`,
+      undefined,
+      null,
+      key,
+    ),
+  /** Flag the current deal to look at later (on), or unflag it. */
+  flag: (id: string, on: boolean, token: string | null) =>
+    call('POST', `/api/tables/${id}/flag`, {on}, token),
   /** The admin changes site settings (only those given). */
   changeSettings: (key: string, settings: Partial<SiteSettings>) =>
     call<SiteSettings>('PUT', '/api/admin/settings', settings, null, key),

@@ -85,6 +85,8 @@ _FLECK = 33
 #: schnaps-web: the Fleck action id (deal.py puts its chance on the button).
 FLECK_ACTION = _FLECK
 _FIRST_CALL = 34
+#: schnaps-web: the first call's action id (Schnapser; the calls follow).
+FIRST_CALL = _FIRST_CALL
 _CALLS = ("Schnapser", "Lomt", "Bauern", "Jodler", "Hermort")
 
 _PHASES = {
@@ -410,6 +412,29 @@ def describe_actions(
 def action_text(state: pyspiel.State, action: int) -> str:
   """A seat's action as the deal log names it ("Lomt", "Play Herz As")."""
   return _action_text(state, action)
+
+
+def play_record(state: pyspiel.State) -> Json:
+  """schnaps-web: the card play so far, for the deal log (deal.Deal.log).
+
+  {"tricks": [{"cards": [{"seat", "card"}], "winner"}], "declarations":
+  [{"seat", "suit", "points", "trick"}]}, seats as game seats, cards as
+  client codes. A declaration's lead card is in its trick too. The last
+  trick may be unfinished (the deal stopped mid-trick): its "winner" is None.
+  """
+  parsed = _Parsed(str(state))
+  lomt = parsed.contract is not None and parsed.contract[0] == "Lomt"
+  trump = None if lomt else parsed.trump
+  plays = _plays(state)
+  tricks: list[Json] = []
+  for start in range(0, len(plays), _NUM_SEATS):
+    trick = plays[start : start + _NUM_SEATS]
+    tricks.append({
+        "cards": [{"seat": int(s), "card": card_code(c)} for s, c in trick],
+        "winner": (int(_trick_winner(trick, trump))
+                   if len(trick) == _NUM_SEATS else None),
+    })
+  return {"tricks": tricks, "declarations": _declarations(state, parsed)}
 
 
 def parse(state: pyspiel.State) -> "_Parsed":

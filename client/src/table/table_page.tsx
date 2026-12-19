@@ -11,7 +11,9 @@ import {botLabel, type Key, type Lang, type Params, serverError, t} from '../i18
 import {
   api,
   ApiError,
+  dealPath,
   forgetAccount,
+  isAdmin,
   nickname,
   player,
   setNickname,
@@ -134,6 +136,20 @@ export function TablePage({
           {connection !== 'live' && (
             <span className="site-badge site-badge--warn">{tr('reconnecting')}</span>
           )}
+          {snapshot.you !== null &&
+            !snapshot.reveal &&
+            snapshot.dealRef &&
+            snapshot.phase !== 'open' && (
+              <button
+                type="button"
+                className="button button--small site-flag"
+                aria-pressed={snapshot.flagged === true}
+                title={tr('flagDealHint')}
+                onClick={() => run(() => api.flag(tableId, !snapshot.flagged, token))}
+              >
+                {tr(snapshot.flagged ? 'flagDealOn' : 'flagDeal')}
+              </button>
+            )}
         </header>
 
         <p className="site-rotate-hint">
@@ -420,6 +436,11 @@ function ResultBanner({
         <strong>{tr('setTo', {n: d.set_number, pair: pair(r.setWinner)})}</strong>
       )}
       {r.matchWinner !== null && <strong>{tr('matchTo', {pair: pair(r.matchWinner)})}</strong>}
+      {snapshot.matchId && isAdmin(player()?.username ?? '') && (
+        <a href={dealPath({match: snapshot.matchId, number: d.number})} target="_blank" rel="noreferrer">
+          {tr('dealDetails')}
+        </a>
+      )}
       {r.setWinner !== null && r.rating && (
         <span className="site-result__rating">{setRatingText(lang, r.rating, pair)}</span>
       )}
@@ -511,7 +532,20 @@ function ScoreSheet({snapshot}: {readonly snapshot: TableSnapshot}): JSX.Element
         <tbody>
           {[...deals].reverse().map(d => (
             <tr key={d.number}>
-              <td>{d.number}</td>
+              <td>
+                {snapshot.matchId && isAdmin(player()?.username ?? '') ? (
+                  <a
+                    href={dealPath({match: snapshot.matchId, number: d.number})}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={tr('dealDetails')}
+                  >
+                    {d.number}
+                  </a>
+                ) : (
+                  d.number
+                )}
+              </td>
               <td>{d.set_number}</td>
               <td>{name(d.dealer)}</td>
               <td>

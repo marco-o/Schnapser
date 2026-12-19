@@ -26,6 +26,11 @@ device's key in X-User-Key):
   GET    /api/settings                      {showRatings}
   GET    /api/ratings                       the rated pairs, best first (none
          while hidden, except with the admin's X-User-Key)
+  GET    /api/deals?flagged=1&limit=<n>&offset=<k>   (admin) logged deals,
+                                            newest first, as summaries
+                                            (Db.deal_list): {deals, more}
+  GET    /api/deals/{match}/{number}        (admin) one logged deal, whole
+                                            (the page /deal/<match>/<number>)
   GET    /api/bots                          the bot catalog
   GET    /api/tables                        the lobby's tables
   POST   /api/tables                        {name, player, seat} -> {id, token}
@@ -41,6 +46,8 @@ forget it.
   POST   /api/tables/{id}/actions           {action}: play a move
   POST   /api/tables/{id}/throw             {kind}: "resign"
   POST   /api/tables/{id}/show              show your hand to the opponents
+  POST   /api/tables/{id}/flag              {on}: flag the current deal to
+                                            look at later (deal log)
   POST   /api/tables/{id}/wait              {on}: hold the next deal back
   DELETE /api/tables/{id}                   the creator closes the table
   POST   /api/tables/{id}/chat/audio?seconds=<s>   (body: the recorded clip,
@@ -314,6 +321,7 @@ def create_app(
     return _settings_json(db)
 
   _add_ratings(app, db)
+  _add_deals(app, db)
 
   @app.get("/api/bots")
   async def list_bots():
@@ -398,6 +406,15 @@ def create_app(
     guarded(table_of(table_id).show, x_seat_token)
     return {"ok": True}
 
+  @app.post("/api/tables/{table_id}/flag")
+  async def flag(
+      table_id: str,
+      body: dict = fastapi.Body(...),
+      x_seat_token: Optional[str] = fastapi.Header(None),
+  ):
+    guarded(table_of(table_id).flag, x_seat_token, body_field(body, "on"))
+    return {"ok": True}
+
   @app.post("/api/tables/{table_id}/wait")
   async def wait(
       table_id: str,
@@ -465,6 +482,36 @@ def _add_ratings(app: fastapi.FastAPI, db: db_lib.Db) -> None:
     if not db.show_ratings and not db.is_admin(db.user_of_key(x_user_key)):
       return []
     return db.standings()
+
+
+def _add_deals(app: fastapi.FastAPI, db: db_lib.Db) -> None:
+  """GET /api/deals and /api/deals/{match}/{number}: the deal log (db.py),
+  for the admin only."""
+
+  def only_admin(key: Optional[str]) -> None:
+    user = db.user_of_key(key)
+    if user is None:
+      raise fastapi.HTTPException(401, "unknown account; log in again")
+    if not db.is_admin(user):
+      raise fastapi.HTTPException(403, ONLY_ADMIN)
+
+  @app.get("/api/deals")
+  async def deals(flagged: bool = False, player: Optional[str] = None,
+                  limit: int = 50, offset: int = 0,
+                  x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
+    # One more than asked: whether there is a next page.
+    found = db.deal_list(limit + 1, flagged=flagged, player=player, offset=offset)
+    return {"deals": found[:limit], "more": len(found) > limit}
+
+  @app.get("/api/deals/{match}/{number}")
+  async def deal(match: str, number: int,
+                 x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
+    entry = db.deal(match, number)
+    if entry is None:
+      raise fastapi.HTTPException(404, "no such deal")
+    return entry
 
 
 def _add_socket(app: fastapi.FastAPI, lobby: lobby_lib.Lobby) -> None:
