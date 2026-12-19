@@ -315,7 +315,7 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
         )}
       </section>
 
-      <DealsCard lang={lang} tr={tr} me={who ? who.username : name.trim()} go={go} />
+      {admin && who && <DealsCard lang={lang} tr={tr} adminKey={who.key} go={go} />}
 
       {/* Hidden by the admin: gone for players; the admin still sees it. */}
       {(showRatings || admin) && (

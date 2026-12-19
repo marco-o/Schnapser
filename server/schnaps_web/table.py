@@ -63,6 +63,7 @@ import pyspiel
 
 from schnaps_web import bots as bots_lib
 from schnaps_web import config as config_lib
+from schnaps_web import db as db_lib
 from schnaps_web import deal as deal_lib
 from schnaps_web import match as match_lib
 from schnaps_web import rating as rating_lib
@@ -463,14 +464,16 @@ class Table:
     self._changed()
 
   def flag(self, token: Optional[str], on: Any) -> None:
-    """The token's seat flags the current deal to look at later (on), or
-    takes its flag back (off): while it is played, and after it ended until
-    the next one starts. The deal log keeps flagged deals for good and the
-    lobby lists them (db.Db.flagged_deals); /deal/<match>/<number> shows one.
+    """The admin, seated, flags the current deal to look at later (on), or
+    takes the flag back (off): while it is played, and after it ended until
+    the next one starts. The admin's lobby lists the flagged deals
+    (db.Db.deal_list); /deal/<match>/<number> shows one.
     """
     seat = self.seat_of(token)
     if seat is None:
       raise Forbidden("you have no seat at this table")
+    if self.seats[seat].user != rating_lib.user_id(db_lib.ADMIN):
+      raise Forbidden(db_lib.ONLY_ADMIN_FLAGS)
     if not isinstance(on, bool):
       raise TableError("flag is true or false")
     if self.deal is None or self.match is None:

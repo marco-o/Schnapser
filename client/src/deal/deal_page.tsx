@@ -3,7 +3,8 @@
 // as dealt, the trump and every bid with the chances behind it (the success
 // chance of each call the bidder could make, the Fleck button's chance, a
 // bot's expected points per bid), and the tricks one by one with who took
-// them. It shows in the lobby's language.
+// them. It shows in the lobby's language. Only for the admin (the account
+// this tab plays as).
 
 import {type JSX, useEffect, useState} from 'react';
 
@@ -20,7 +21,14 @@ import {
   suitName,
   t,
 } from '../i18n/strings.ts';
-import {api, ApiError, type DealRef, type LoggedDeal, type LoggedMove} from '../net/api.ts';
+import {
+  api,
+  ApiError,
+  type DealRef,
+  type LoggedDeal,
+  type LoggedMove,
+  player,
+} from '../net/api.ts';
 import {contractText} from '../table/labels.ts';
 
 /** Card points: As 11, Zehn 10, König 4, Ober 3, Unter 2. */
@@ -54,13 +62,16 @@ export function DealPage({
   useEffect(() => {
     let stopped = false;
     api
-      .deal(dealRef)
+      .deal(dealRef, player()?.key ?? null)
       .then(d => {
         if (!stopped) setDeal(d);
       })
       .catch((e: unknown) => {
         if (stopped) return;
         if (e instanceof ApiError && e.status === 404) setError(t(lang, 'dealNotFound'));
+        else if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+          setError(t(lang, 'dealsAdminOnly'));
+        }
         else setError(e instanceof ApiError ? serverError(lang, e.message) : String(e));
       });
     return () => {

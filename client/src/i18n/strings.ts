@@ -371,12 +371,20 @@ export const STRINGS = {
     it: 'Segna questa mano per rivederla dopo (la sala elenca le mani segnate)',
   },
   dealDetails: {en: 'Deal details', de: 'Spieldetails', it: 'Dettagli mano'},
-  flaggedDeals: {en: 'Flagged deals', de: 'Markierte Spiele', it: 'Mani segnate'},
-  myRecentDeals: {en: 'My recent deals', de: 'Meine letzten Spiele', it: 'Le mie ultime mani'},
+  dealLog: {en: 'Deal log', de: 'Spielprotokoll', it: 'Registro delle mani'},
+  onlyFlagged: {en: 'Only flagged ⚑', de: 'Nur markierte ⚑', it: 'Solo segnate ⚑'},
+  newerDeals: {en: '← Newer', de: '← Neuere', it: '← Più recenti'},
+  olderDeals: {en: 'Older →', de: 'Ältere →', it: 'Meno recenti →'},
+  dealsRange: {en: 'Deals {from}–{to}', de: 'Spiele {from}–{to}', it: 'Mani {from}–{to}'},
   noFlaggedDeals: {
     en: 'No flagged deals. Flag one at the table with ⚑.',
     de: 'Keine markierten Spiele. Am Tisch mit ⚑ markieren.',
     it: 'Nessuna mano segnata. Segnala al tavolo con ⚑.',
+  },
+  dealsAdminOnly: {
+    en: 'Only the admin may see the deal log; log in as admin.',
+    de: 'Nur der Admin darf das Spielprotokoll sehen; als admin anmelden.',
+    it: "Solo l'admin può vedere il registro delle mani; accedi come admin.",
   },
   noDeals: {en: 'No deals yet.', de: 'Noch keine Spiele.', it: 'Ancora nessuna mano.'},
   dealNotFound: {

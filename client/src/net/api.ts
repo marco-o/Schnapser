@@ -415,16 +415,28 @@ export const api = {
   /** Every rated pair; none while the admin hides them, except for the admin. */
   ratings: (key?: string | null) => call<PairStanding[]>('GET', '/api/ratings', undefined, null, key),
   settings: () => call<SiteSettings>('GET', '/api/settings'),
-  /** Logged deals, newest first: only flagged ones, or only `player`'s. */
-  deals: (filter: {readonly flagged?: boolean; readonly player?: string}, limit = 20) => {
-    const q = new URLSearchParams({limit: String(limit)});
-    if (filter.flagged) q.set('flagged', '1');
-    if (filter.player) q.set('player', filter.player);
-    return call<DealSummary[]>('GET', `/api/deals?${q.toString()}`);
+  /** The admin: logged deals, newest first, `limit` after skipping `offset`
+   *  (only flagged ones with `flagged`); `more`: older ones follow. */
+  deals: (key: string, flagged: boolean, offset: number, limit = 50) => {
+    const q = new URLSearchParams({limit: String(limit), offset: String(offset)});
+    if (flagged) q.set('flagged', '1');
+    return call<{deals: DealSummary[]; more: boolean}>(
+      'GET',
+      `/api/deals?${q.toString()}`,
+      undefined,
+      null,
+      key,
+    );
   },
-  /** One whole logged deal. */
-  deal: (ref: DealRef) =>
-    call<LoggedDeal>('GET', `/api/deals/${encodeURIComponent(ref.match)}/${ref.number}`),
+  /** The admin: one whole logged deal. */
+  deal: (ref: DealRef, key: string | null) =>
+    call<LoggedDeal>(
+      'GET',
+      `/api/deals/${encodeURIComponent(ref.match)}/${ref.number}`,
+      undefined,
+      null,
+      key,
+    ),
   /** Flag the current deal to look at later (on), or unflag it. */
   flag: (id: string, on: boolean, token: string | null) =>
     call('POST', `/api/tables/${id}/flag`, {on}, token),

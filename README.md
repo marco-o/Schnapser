@@ -48,9 +48,9 @@ say who you are (an account, or a guest nickname), and then:
 - **The database** is one SQLite file, `data/db/schnaps.db` (not in git),
   with six tables: `settings` (the admin's switches), `deals` (the deal
   log: every deal's hands, moves, tricks, the bots' bid values and the
-  bid chances, for looking into their choices; each deal has a page,
-  `/deal/<match>/<number>`, and the ⚑ button at the table flags one for
-  the lobby's "Flagged deals" list; `docs/admin.md`), `users` (usernames, salted PBKDF2 password hashes),
+  bid chances, for looking into their choices; the admin sees
+  each deal's page, `/deal/<match>/<number>`, the lobby's Deal log and a
+  ⚑ button at the table that flags a deal; `docs/admin.md`), `users` (usernames, salted PBKDF2 password hashes),
   `device_keys` (hashes of the device keys), `pairs` (each pair's rating
   and won–lost) and `sets`, one row per finished set: the table, the match,
   the four players, every deal of the set, the winner and the rating

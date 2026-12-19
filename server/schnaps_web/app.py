@@ -26,10 +26,11 @@ device's key in X-User-Key):
   GET    /api/settings                      {showRatings}
   GET    /api/ratings                       the rated pairs, best first (none
          while hidden, except with the admin's X-User-Key)
-  GET    /api/deals?flagged=1&player=<name>&limit=<n>   logged deals, newest
-                                            first, as summaries (Db.deal_list)
-  GET    /api/deals/{match}/{number}        one logged deal, whole (the deal
-                                            page /deal/<match>/<number>)
+  GET    /api/deals?flagged=1&limit=<n>&offset=<k>   (admin) logged deals,
+                                            newest first, as summaries
+                                            (Db.deal_list): {deals, more}
+  GET    /api/deals/{match}/{number}        (admin) one logged deal, whole
+                                            (the page /deal/<match>/<number>)
   GET    /api/bots                          the bot catalog
   GET    /api/tables                        the lobby's tables
   POST   /api/tables                        {name, player, seat} -> {id, token}
@@ -484,16 +485,29 @@ def _add_ratings(app: fastapi.FastAPI, db: db_lib.Db) -> None:
 
 
 def _add_deals(app: fastapi.FastAPI, db: db_lib.Db) -> None:
-  """GET /api/deals and /api/deals/{match}/{number}: the deal log (db.py).
-  Anyone may read it: it holds finished deals only."""
+  """GET /api/deals and /api/deals/{match}/{number}: the deal log (db.py),
+  for the admin only."""
+
+  def only_admin(key: Optional[str]) -> None:
+    user = db.user_of_key(key)
+    if user is None:
+      raise fastapi.HTTPException(401, "unknown account; log in again")
+    if not db.is_admin(user):
+      raise fastapi.HTTPException(403, ONLY_ADMIN)
 
   @app.get("/api/deals")
   async def deals(flagged: bool = False, player: Optional[str] = None,
-                  limit: int = 20):
-    return db.deal_list(limit, flagged=flagged, player=player)
+                  limit: int = 50, offset: int = 0,
+                  x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
+    # One more than asked: whether there is a next page.
+    found = db.deal_list(limit + 1, flagged=flagged, player=player, offset=offset)
+    return {"deals": found[:limit], "more": len(found) > limit}
 
   @app.get("/api/deals/{match}/{number}")
-  async def deal(match: str, number: int):
+  async def deal(match: str, number: int,
+                 x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
     entry = db.deal(match, number)
     if entry is None:
       raise fastapi.HTTPException(404, "no such deal")

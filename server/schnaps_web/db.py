@@ -22,8 +22,8 @@ empty: an in-memory database, for tests). Tables:
                gave each bid it could make, every bid's contract success
                chances), the tricks and the result. Read it with
                `python -m schnaps_web.tools.deals`, or on the deal page
-               (/deal/<match>/<number>). Deals a player flagged at the
-               table ("flagged" not empty) are kept for good.
+               (/deal/<match>/<number>, the admin's). Flagged deals are
+               dropped like the others.
   settings     key (primary key), value (JSON): the site settings the
                admin changes (SETTING_DEFAULTS: show_ratings); may be
                missing from an uploaded older database.
@@ -143,7 +143,10 @@ CREATE TABLE IF NOT EXISTS settings (
 OPTIONAL_TABLES = frozenset({"settings", "deals"})
 
 #: The most deals the deal log keeps (Db.record_deal drops the oldest).
-MAX_LOGGED_DEALS = 20_000
+MAX_LOGGED_DEALS = 5_000
+
+#: Table.flag's refusal: only the admin flags deals.
+ONLY_ADMIN_FLAGS = "only the admin may flag a deal"
 
 #: The most deals one listing returns (Db.deal_list).
 MAX_LISTED_DEALS = 100
@@ -550,8 +553,7 @@ class Db:
            entry.get("contract"), json.dumps(entry)),
       )
       self._conn.execute(
-          "DELETE FROM deals WHERE id <= (SELECT MAX(id) FROM deals) - ?"
-          " AND " + _NOT_FLAGGED,
+          "DELETE FROM deals WHERE id <= (SELECT MAX(id) FROM deals) - ?",
           (MAX_LOGGED_DEALS,),
       )
 
@@ -575,14 +577,15 @@ class Db:
       )
     return cur.rowcount > 0
 
-  def deal_list(self, limit: int = 20, flagged: bool = False,
-                player: Optional[str] = None) -> list[dict]:
-    """The newest logged deals first, at most `limit` (1..MAX_LISTED_DEALS),
-    as summaries: {"match", "number", "set_number", "time", "table",
+  def deal_list(self, limit: int = 50, flagged: bool = False,
+                player: Optional[str] = None, offset: int = 0) -> list[dict]:
+    """The newest logged deals first, at most `limit` (1..MAX_LISTED_DEALS)
+    after skipping `offset`, as summaries: {"match", "number", "set_number", "time", "table",
     "players" (names by seat), "contract", "declarer", "flecks", "winner",
     "points", "flagged"}. `flagged`: only flagged ones; `player`: only
     those with a seat of that name (any case)."""
     limit = max(1, min(int(limit), MAX_LISTED_DEALS))
+    offset = max(0, int(offset))
     where, args = [], []
     if flagged:
       where.append("NOT " + _NOT_FLAGGED)
@@ -594,9 +597,9 @@ class Db:
     sql = "SELECT entry FROM deals"
     if where:
       sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY id DESC LIMIT ?"
+    sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
     with self._lock:
-      rows = self._conn.execute(sql, (*args, limit)).fetchall()
+      rows = self._conn.execute(sql, (*args, limit, offset)).fetchall()
     out = []
     for r in rows:
       e = json.loads(r["entry"])

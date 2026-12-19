@@ -147,65 +147,85 @@ def test_a_deal_records_its_tricks_and_bid_chances():
   assert d.log()["flagged"] == [3]
 
 
-def test_flagged_deals_are_kept_found_and_listed(monkeypatch):
-  monkeypatch.setattr(db_lib, "MAX_LOGGED_DEALS", 2)
+def test_flagged_deals_are_found_listed_and_dropped_like_others(monkeypatch):
+  monkeypatch.setattr(db_lib, "MAX_LOGGED_DEALS", 3)
   db = db_lib.Db()
   players = [{"name": n, "kind": "human", "bot": None} for n in "ABCD"]
   for i in range(1, 6):
     db.record_deal({"match": "m1", "number": i, "table": "T", "players": players,
-                    "flagged": [0] if i == 1 else []})
-  assert [d["number"] for d in db.deals(limit=10)] == [1, 4, 5]
-  assert db.deal("m1", 1)["number"] == 1 and db.deal("m1", 2) is None
-  assert db.deal("m2", 1) is None
-  assert [d["number"] for d in db.deal_list(flagged=True)] == [1]
+                    "flagged": [0] if i in (1, 4) else []})
+  # The oldest go, flagged or not.
+  assert [d["number"] for d in db.deals(limit=10)] == [3, 4, 5]
+  assert db.deal("m1", 4)["number"] == 4 and db.deal("m1", 1) is None
+  assert db.deal("m2", 4) is None
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [4]
   assert db.flag_deal("m1", 5, [1, 2])
   assert not db.flag_deal("m1", 9, [1])
-  assert [d["number"] for d in db.deal_list(flagged=True)] == [5, 1]
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [5, 4]
   assert db.deal("m1", 5)["flagged"] == [1, 2]
   assert db.flag_deal("m1", 5, [])
-  assert [d["number"] for d in db.deal_list(flagged=True)] == [1]
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [4]
+  assert [d["number"] for d in db.deal_list(limit=2)] == [5, 4]
+  assert [d["number"] for d in db.deal_list(limit=2, offset=2)] == [3]
   assert len(db.deal_list(player="b")) == 3 and db.deal_list(player="Z") == []
-  assert db.deal_list(limit=1)[0]["number"] == 5
 
 
-def test_a_seat_flags_a_deal_and_the_page_finds_it(tmp_path):
+def test_the_admin_flags_a_deal_and_reads_it(tmp_path):
+  db_lib.Db(str(tmp_path)).set_admin_password("admin-pass-1")
   settings = config_lib.Settings(bot_delay=0.0, deal_pause=30.0,
                                  client_dir="/nonexistent", db_dir=str(tmp_path))
   bots = {"basic": bots_lib.RandomBot(seed=5)}
   with testclient.TestClient(app_lib.create_app(settings, bots)) as c:
-    r = c.post("/api/tables", json={"name": "Flag", "player": "Gast", "seat": 0})
+    akey = {"X-User-Key": c.post("/api/login", json={
+        "username": "admin", "password": "admin-pass-1"}).json()["key"]}
+    r = c.post("/api/tables", json={"name": "Flag", "seat": 0}, headers=akey)
     tid, tok = r.json()["id"], r.json()["token"]
     h = {"X-Seat-Token": tok}
-    for seat in (1, 2, 3):
-      c.put(f"/api/tables/{tid}/seats/{seat}/bot", json={"bot": "basic"}, headers=h)
+    g = c.post(f"/api/tables/{tid}/seats/2", json={"player": "Gast"}).json()["token"]
+    c.put(f"/api/tables/{tid}/seats/1/bot", json={"bot": "basic"}, headers=h)
+    c.put(f"/api/tables/{tid}/seats/3/bot", json={"bot": "basic"}, headers=h)
     c.post(f"/api/tables/{tid}/start", headers=h)
     assert c.post(f"/api/tables/{tid}/flag", json={"on": True}).status_code == 403
+    assert c.post(f"/api/tables/{tid}/flag", json={"on": True},
+                  headers={"X-Seat-Token": g}).status_code == 403
     assert c.post(f"/api/tables/{tid}/flag", json={"on": True}, headers=h).json()["ok"]
     rng = random.Random(2)
     deadline = time.time() + 60
     snap = None
     while time.time() < deadline:
-      with c.websocket_connect(f"/ws/tables/{tid}?token={tok}") as ws:
-        snap = ws.receive_json()
+      for t in (tok, g):
+        with c.websocket_connect(f"/ws/tables/{tid}?token={t}") as ws:
+          snap = ws.receive_json()
+        if snap["phase"] != "playing":
+          break
+        acts = (snap["frame"] or {}).get("presentation", {}).get("actions") or []
+        if acts:
+          c.post(f"/api/tables/{tid}/actions", json={"action": rng.choice(acts)["id"]},
+                 headers={"X-Seat-Token": t})
       if snap["phase"] != "playing":
         break
-      acts = (snap["frame"] or {}).get("presentation", {}).get("actions") or []
-      if acts:
-        c.post(f"/api/tables/{tid}/actions",
-               json={"action": rng.choice(acts)["id"]}, headers=h)
-      else:
-        time.sleep(0.01)
+      time.sleep(0.01)
+    with c.websocket_connect(f"/ws/tables/{tid}?token={tok}") as ws:
+      snap = ws.receive_json()
     assert snap["phase"] in ("deal_over", "match_over") and snap["flagged"]
     ref = snap["dealRef"]
     assert ref == {"match": snap["matchId"], "number": 1}
-    listed = c.get("/api/deals?flagged=1").json()
-    assert [(d["match"], d["number"], d["flagged"]) for d in listed] == [
+    # Only the admin reads the log.
+    assert c.get("/api/deals").status_code == 401
+    gkey = {"X-User-Key": c.post("/api/accounts", json={
+        "username": "anna", "password": "anna-pass-1"}).json()["key"]}
+    assert c.get("/api/deals", headers=gkey).status_code == 403
+    assert c.get(f"/api/deals/{ref['match']}/1", headers=gkey).status_code == 403
+    listed = c.get("/api/deals?flagged=1", headers=akey).json()
+    assert listed["more"] is False
+    assert [(d["match"], d["number"], d["flagged"]) for d in listed["deals"]] == [
         (ref["match"], 1, [0])]
-    d = c.get(f"/api/deals/{ref['match']}/1").json()
+    d = c.get(f"/api/deals/{ref['match']}/1", headers=akey).json()
     assert d["table"] == "Flag" and len(d["hands"]) == 4 and "tricks" in d
     # Unflagged after the deal: the logged deal changes too.
     c.post(f"/api/tables/{tid}/flag", json={"on": False}, headers=h)
-    assert c.get("/api/deals?flagged=1").json() == []
-    assert c.get(f"/api/deals/{ref['match']}/1").json()["flagged"] == []
-    assert len(c.get("/api/deals?player=gast").json()) == 1
-    assert c.get(f"/api/deals/{ref['match']}/7").status_code == 404
+    assert c.get("/api/deals?flagged=1", headers=akey).json()["deals"] == []
+    assert c.get(f"/api/deals/{ref['match']}/1", headers=akey).json()["flagged"] == []
+    page = c.get("/api/deals?limit=1", headers=akey).json()
+    assert len(page["deals"]) == 1 and page["more"] is False
+    assert c.get(f"/api/deals/{ref['match']}/7", headers=akey).status_code == 404

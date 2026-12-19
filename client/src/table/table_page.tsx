@@ -13,6 +13,7 @@ import {
   ApiError,
   dealPath,
   forgetAccount,
+  isAdmin,
   nickname,
   player,
   setNickname,
@@ -114,6 +115,9 @@ export function TablePage({
       }
     });
 
+  // The deal log (flag, links to deal pages) is the admin's only.
+  const adminHere = isAdmin(player()?.username ?? '');
+
   const myTurn =
     snapshot.phase === 'playing' &&
     snapshot.you !== null &&
@@ -135,7 +139,8 @@ export function TablePage({
           {connection !== 'live' && (
             <span className="site-badge site-badge--warn">{tr('reconnecting')}</span>
           )}
-          {snapshot.you !== null &&
+          {adminHere &&
+            snapshot.you !== null &&
             !snapshot.reveal &&
             snapshot.dealRef &&
             snapshot.phase !== 'open' && (
@@ -435,7 +440,7 @@ function ResultBanner({
         <strong>{tr('setTo', {n: d.set_number, pair: pair(r.setWinner)})}</strong>
       )}
       {r.matchWinner !== null && <strong>{tr('matchTo', {pair: pair(r.matchWinner)})}</strong>}
-      {snapshot.matchId && (
+      {snapshot.matchId && isAdmin(player()?.username ?? '') && (
         <a href={dealPath({match: snapshot.matchId, number: d.number})} target="_blank" rel="noreferrer">
           {tr('dealDetails')}
         </a>
@@ -532,7 +537,7 @@ function ScoreSheet({snapshot}: {readonly snapshot: TableSnapshot}): JSX.Element
           {[...deals].reverse().map(d => (
             <tr key={d.number}>
               <td>
-                {snapshot.matchId ? (
+                {snapshot.matchId && isAdmin(player()?.username ?? '') ? (
                   <a
                     href={dealPath({match: snapshot.matchId, number: d.number})}
                     target="_blank"
