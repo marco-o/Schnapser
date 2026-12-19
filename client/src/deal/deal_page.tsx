@@ -3,8 +3,7 @@
 // as dealt, the trump and every bid with the chances behind it (the success
 // chance of each call the bidder could make, the Fleck button's chance, a
 // bot's expected points per bid), and the tricks one by one with who took
-// them. It shows in the lobby's language. Only for the admin (the account
-// this tab plays as).
+// them. It shows in the lobby's language. Only for the admin.
 
 import {type JSX, useEffect, useState} from 'react';
 
@@ -22,14 +21,25 @@ import {
   t,
 } from '../i18n/strings.ts';
 import {
+  accounts,
   api,
   ApiError,
   type DealRef,
   type LoggedDeal,
   type LoggedMove,
+  isAdmin,
   player,
 } from '../net/api.ts';
 import {contractText} from '../table/labels.ts';
+
+/** The admin's key: this tab's account, else the admin account remembered
+ *  on this device (a deal opened in a new tab from the table has no tab
+ *  account yet). */
+function adminKey(): string | null {
+  const who = player();
+  if (who && isAdmin(who.username)) return who.key;
+  return accounts().find(a => isAdmin(a.username))?.key ?? null;
+}
 
 /** Card points: As 11, Zehn 10, König 4, Ober 3, Unter 2. */
 const CARD_POINTS: Readonly<Record<string, number>> = {A: 11, T: 10, K: 4, Q: 3, J: 2};
@@ -62,7 +72,7 @@ export function DealPage({
   useEffect(() => {
     let stopped = false;
     api
-      .deal(dealRef, player()?.key ?? null)
+      .deal(dealRef, adminKey())
       .then(d => {
         if (!stopped) setDeal(d);
       })
