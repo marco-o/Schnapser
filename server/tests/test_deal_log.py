@@ -186,8 +186,9 @@ def test_the_admin_flags_a_deal_and_reads_it(tmp_path):
     c.put(f"/api/tables/{tid}/seats/3/bot", json={"bot": "basic"}, headers=h)
     c.post(f"/api/tables/{tid}/start", headers=h)
     assert c.post(f"/api/tables/{tid}/flag", json={"on": True}).status_code == 403
+    # Any seated player flags (the guest here); only the admin reads.
     assert c.post(f"/api/tables/{tid}/flag", json={"on": True},
-                  headers={"X-Seat-Token": g}).status_code == 403
+                  headers={"X-Seat-Token": g}).json()["ok"]
     assert c.post(f"/api/tables/{tid}/flag", json={"on": True}, headers=h).json()["ok"]
     rng = random.Random(2)
     deadline = time.time() + 60
@@ -219,11 +220,12 @@ def test_the_admin_flags_a_deal_and_reads_it(tmp_path):
     listed = c.get("/api/deals?flagged=1", headers=akey).json()
     assert listed["more"] is False
     assert [(d["match"], d["number"], d["flagged"]) for d in listed["deals"]] == [
-        (ref["match"], 1, [0])]
+        (ref["match"], 1, [0, 2])]
     d = c.get(f"/api/deals/{ref['match']}/1", headers=akey).json()
     assert d["table"] == "Flag" and len(d["hands"]) == 4 and "tricks" in d
     # Unflagged after the deal: the logged deal changes too.
     c.post(f"/api/tables/{tid}/flag", json={"on": False}, headers=h)
+    c.post(f"/api/tables/{tid}/flag", json={"on": False}, headers={"X-Seat-Token": g})
     assert c.get("/api/deals?flagged=1", headers=akey).json()["deals"] == []
     assert c.get(f"/api/deals/{ref['match']}/1", headers=akey).json()["flagged"] == []
     page = c.get("/api/deals?limit=1", headers=akey).json()

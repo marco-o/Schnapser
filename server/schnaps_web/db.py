@@ -145,9 +145,6 @@ OPTIONAL_TABLES = frozenset({"settings", "deals"})
 #: The most deals the deal log keeps (Db.record_deal drops the oldest).
 MAX_LOGGED_DEALS = 5_000
 
-#: Table.flag's refusal: only the admin flags deals.
-ONLY_ADMIN_FLAGS = "only the admin may flag a deal"
-
 #: The most deals one listing returns (Db.deal_list).
 MAX_LISTED_DEALS = 100
 

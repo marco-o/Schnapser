@@ -108,11 +108,12 @@ not its set ends, with:
 chances behind it, and the tricks. Logged in as admin, the lobby shows the
 **Deal log**, 50 deals a page (newest first, buttons for older ones), all
 of them or only the flagged ones; at the table, the numbers in the score
-sheet and "Deal details" in the result open a deal's page. Seated as
-admin, **⚑ Flag deal** in the table header marks the deal being played
-(or the one just ended, until the next starts) to find it again later.
+sheet and "Deal details" in the result open a deal's page. Any seated
+player can press **⚑ Flag deal** in the table header to mark the deal
+being played (or the one just ended, until the next starts) for the admin
+to look at; it shows in the Deal log with "Only flagged".
 `GET /api/deals?flagged=1&offset=<k>` and `GET /api/deals/<match>/<number>`
-read the same with the admin's key. Nobody else sees any of this.
+read the same with the admin's key. Nobody else sees the log or the pages.
 
 The newest 5,000 deals are kept, flagged or not. Print them with:
 

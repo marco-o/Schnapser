@@ -115,9 +115,6 @@ export function TablePage({
       }
     });
 
-  // The deal log (flag, links to deal pages) is the admin's only.
-  const adminHere = isAdmin(player()?.username ?? '');
-
   const myTurn =
     snapshot.phase === 'playing' &&
     snapshot.you !== null &&
@@ -139,8 +136,7 @@ export function TablePage({
           {connection !== 'live' && (
             <span className="site-badge site-badge--warn">{tr('reconnecting')}</span>
           )}
-          {adminHere &&
-            snapshot.you !== null &&
+          {snapshot.you !== null &&
             !snapshot.reveal &&
             snapshot.dealRef &&
             snapshot.phase !== 'open' && (
