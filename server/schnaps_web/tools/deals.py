@@ -84,6 +84,9 @@ def format_deal(d: dict, cards: bool = False) -> str:
              + (f"  (needed {need[0]}/{need[1]} before)" if need else ""))
   if d.get("throw"):
     out.append(f"  ended by {d['throw'].get('text')}")
+  if d.get("flagged"):
+    out.append("  flagged by " + ", ".join(
+        players[i]["name"] for i in d["flagged"]))
   out.append(f"  trump {d.get('trump')}, dealer {_who(players, d['dealer'])}")
   width = max(len(_who(players, i)) for i in range(4))
   for i, hand in enumerate(d.get("hands") or []):
@@ -99,6 +102,9 @@ def format_deal(d: dict, cards: bool = False) -> str:
     values = (m.get("why") or {}).get("values")
     if values:
       line += "   [" + ", ".join(f"{k} {v:+.2f}" for k, v in values.items()) + "]"
+    chances = {k: v for k, v in (m.get("chances") or {}).items() if v is not None}
+    if chances:
+      line += "   [success " + ", ".join(f"{k} {v:.0%}" for k, v in chances.items()) + "]"
     if m.get("fleckChance") is not None:
       line += f"   [chance to win the Normal game {m['fleckChance']:.0%}]"
     out.append(line)

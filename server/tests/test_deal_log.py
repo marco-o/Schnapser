@@ -118,3 +118,94 @@ def test_the_tool_prints_and_filters(tmp_path, capsys):
   assert deals_tool.main(["--db-dir", str(tmp_path), "--bot", "Verona"]) == 0
   assert deals_tool.main(["--db-dir", str(tmp_path), "--contract", "Hermort"]) == 1
   assert deals_tool.main(["--db-dir", str(tmp_path), "--bot", "Roma"]) == 2
+
+
+def test_a_deal_records_its_tricks_and_bid_chances():
+  game = pyspiel.load_game(deal_lib.GAME_STRING)
+  rng = random.Random(7)
+  d = deal_lib.Deal(game, dealer=2, rng=random.Random(3))
+  while not d.is_over:
+    d.apply(d.to_move(), rng.choice(d.state.legal_actions()), by="x")
+  log = d.log()
+  callers = [m for m in log["moves"] if "chances" in m]
+  assert callers, "some move had calls to choose from"
+  assert all(set(m["chances"]) <= {"Schnapser", "Lomt", "Bauern", "Jodler", "Hermort"}
+             for m in callers)
+  assert all(v is None or 0 <= v <= 1 for m in callers for v in m["chances"].values())
+  plays = [m for m in log["moves"] if m["text"].startswith(("Play ", "Declare "))]
+  cards = [c for t in log["tricks"] for c in t["cards"]]
+  assert len(cards) == len(plays)
+  assert [c["seat"] for c in cards] == [m["seat"] for m in plays]
+  for t in log["tricks"]:
+    if len(t["cards"]) == 4:
+      assert t["winner"] in {c["seat"] for c in t["cards"]}
+  # Each trick but the first is led by the last one's winner.
+  for prev, nxt in zip(log["tricks"], log["tricks"][1:]):
+    assert nxt["cards"][0]["seat"] == prev["winner"]
+  assert log["flagged"] == [] and log["shown"] == []
+  d.flag(3)
+  assert d.log()["flagged"] == [3]
+
+
+def test_flagged_deals_are_kept_found_and_listed(monkeypatch):
+  monkeypatch.setattr(db_lib, "MAX_LOGGED_DEALS", 2)
+  db = db_lib.Db()
+  players = [{"name": n, "kind": "human", "bot": None} for n in "ABCD"]
+  for i in range(1, 6):
+    db.record_deal({"match": "m1", "number": i, "table": "T", "players": players,
+                    "flagged": [0] if i == 1 else []})
+  assert [d["number"] for d in db.deals(limit=10)] == [1, 4, 5]
+  assert db.deal("m1", 1)["number"] == 1 and db.deal("m1", 2) is None
+  assert db.deal("m2", 1) is None
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [1]
+  assert db.flag_deal("m1", 5, [1, 2])
+  assert not db.flag_deal("m1", 9, [1])
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [5, 1]
+  assert db.deal("m1", 5)["flagged"] == [1, 2]
+  assert db.flag_deal("m1", 5, [])
+  assert [d["number"] for d in db.deal_list(flagged=True)] == [1]
+  assert len(db.deal_list(player="b")) == 3 and db.deal_list(player="Z") == []
+  assert db.deal_list(limit=1)[0]["number"] == 5
+
+
+def test_a_seat_flags_a_deal_and_the_page_finds_it(tmp_path):
+  settings = config_lib.Settings(bot_delay=0.0, deal_pause=30.0,
+                                 client_dir="/nonexistent", db_dir=str(tmp_path))
+  bots = {"basic": bots_lib.RandomBot(seed=5)}
+  with testclient.TestClient(app_lib.create_app(settings, bots)) as c:
+    r = c.post("/api/tables", json={"name": "Flag", "player": "Gast", "seat": 0})
+    tid, tok = r.json()["id"], r.json()["token"]
+    h = {"X-Seat-Token": tok}
+    for seat in (1, 2, 3):
+      c.put(f"/api/tables/{tid}/seats/{seat}/bot", json={"bot": "basic"}, headers=h)
+    c.post(f"/api/tables/{tid}/start", headers=h)
+    assert c.post(f"/api/tables/{tid}/flag", json={"on": True}).status_code == 403
+    assert c.post(f"/api/tables/{tid}/flag", json={"on": True}, headers=h).json()["ok"]
+    rng = random.Random(2)
+    deadline = time.time() + 60
+    snap = None
+    while time.time() < deadline:
+      with c.websocket_connect(f"/ws/tables/{tid}?token={tok}") as ws:
+        snap = ws.receive_json()
+      if snap["phase"] != "playing":
+        break
+      acts = (snap["frame"] or {}).get("presentation", {}).get("actions") or []
+      if acts:
+        c.post(f"/api/tables/{tid}/actions",
+               json={"action": rng.choice(acts)["id"]}, headers=h)
+      else:
+        time.sleep(0.01)
+    assert snap["phase"] in ("deal_over", "match_over") and snap["flagged"]
+    ref = snap["dealRef"]
+    assert ref == {"match": snap["matchId"], "number": 1}
+    listed = c.get("/api/deals?flagged=1").json()
+    assert [(d["match"], d["number"], d["flagged"]) for d in listed] == [
+        (ref["match"], 1, [0])]
+    d = c.get(f"/api/deals/{ref['match']}/1").json()
+    assert d["table"] == "Flag" and len(d["hands"]) == 4 and "tricks" in d
+    # Unflagged after the deal: the logged deal changes too.
+    c.post(f"/api/tables/{tid}/flag", json={"on": False}, headers=h)
+    assert c.get("/api/deals?flagged=1").json() == []
+    assert c.get(f"/api/deals/{ref['match']}/1").json()["flagged"] == []
+    assert len(c.get("/api/deals?player=gast").json()) == 1
+    assert c.get(f"/api/deals/{ref['match']}/7").status_code == 404

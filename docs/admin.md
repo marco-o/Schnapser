@@ -98,7 +98,22 @@ not its set ends, with:
 - for a human's Fleck in a Normal game, the bots' estimate of their pair
   winning it.
 
-The newest 20,000 deals are kept. Print them with:
+- for every bid, the success chance of each contract the bidder could
+  call (from `success_table.json`, what a human's buttons show),
+- the tricks: the cards in order, who took each, the 20s and 40s,
+- who showed the hand, and who flagged the deal.
+
+**On the site:** every deal has a page, `/deal/<match>/<number>`, with the
+hands as dealt, every bid next to the chances behind it, and the tricks.
+At the table, the numbers in the score sheet and "Deal details" in the
+result open it. A seated player can press **⚑ Flag deal** during a deal
+(or right after it, until the next one starts) to find it again later:
+the lobby lists the flagged deals (and, with a name, your own recent
+ones). `GET /api/deals?flagged=1` and `GET /api/deals/<match>/<number>`
+read the same from the API.
+
+The newest 20,000 deals are kept, and every flagged deal on top of them.
+Print them with:
 
 ```bash
 python -m schnaps_web.tools.deals --contract Lomt --last 5

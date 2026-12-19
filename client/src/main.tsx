@@ -1,5 +1,6 @@
-// The Schnaps site's client: the lobby at /, a table at /table/<id>, and
-// the admin's all-cards view of a table at /watch/<id>.
+// The Schnaps site's client: the lobby at /, a table at /table/<id>, the
+// admin's all-cards view of a table at /watch/<id>, and a logged deal at
+// /deal/<match>/<number>.
 
 import {type JSX, StrictMode, useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -8,6 +9,7 @@ import './gui/styles/tokens.css';
 import './gui/styles/base.css';
 import './site.css';
 
+import {DealPage} from './deal/deal_page.tsx';
 import {Lobby} from './lobby/lobby.tsx';
 import {TablePage} from './table/table_page.tsx';
 
@@ -22,6 +24,11 @@ function App(): JSX.Element {
     history.pushState(null, '', to);
     setPath(to);
   };
+  const deal = /^\/deal\/([\w-]+)\/(\d+)$/.exec(path);
+  if (deal?.[1] && deal[2]) {
+    const ref = {match: deal[1], number: Number(deal[2])};
+    return <DealPage key={path} dealRef={ref} go={go} />;
+  }
   const match = /^\/(table|watch)\/([\w-]+)$/.exec(path);
   if (match?.[2]) {
     const watch = match[1] === 'watch';

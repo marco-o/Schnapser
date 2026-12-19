@@ -113,6 +113,8 @@ class Deal:
     # bidding starts, and every move.
     self.hands_dealt: Optional[list[list[int]]] = None
     self.moves: list[dict] = []
+    # The table seats that flagged the deal to look at later (flag()).
+    self.flagged: set[int] = set()
     self._deal_chance()
 
   def _deal_chance(self) -> None:
@@ -173,9 +175,19 @@ class Deal:
               if k == "values" else w)
           for k, w in why.items()
       }
+    legal = self.state.legal_actions()
     chance = self.fleck_chance.get(len(self.state.history()))
-    if chance is not None and view.FLECK_ACTION in self.state.legal_actions():
+    if chance is not None and view.FLECK_ACTION in legal:
       move["fleckChance"] = round(chance, 3)  # what the Fleck button showed
+    if any(a >= view.FIRST_CALL for a in legal):
+      # The success chance of every contract the mover could call (what a
+      # human's buttons show; success_table.json), None for those without.
+      hints = view.describe_actions(self.state, legal)
+      move["chances"] = {
+          view.action_text(self.state, a): (
+              round(hints[a]["chance"], 3) if "chance" in hints[a] else None)
+          for a in legal if a >= view.FIRST_CALL
+      }
     self.moves.append(move)
     self.state.apply_action(action)
     self._deal_chance()
@@ -185,15 +197,31 @@ class Deal:
     """The deal for the deal log (db.Db.record_deal): the trump, each table
     seat's hand as dealt (card codes, "Ah"), and every move in order
     ({"seat" (table seat), "action", "text", "by", and for a bot's bid
-    "why": {"values": {bid: expected points for its pair}}})."""
+    "why": {"values": {bid: expected points for its pair}}}, for a bid
+    "chances": {contract: its success chance or None}, and for a Fleck
+    offered in a Normal game "fleckChance"); the card play ("tricks":
+    [{"cards": [{"seat", "card"}], "winner"}], the last one maybe
+    unfinished with winner None; "declarations": [{"seat", "suit",
+    "points", "trick"}]); "shown" and "flagged" (table seats)."""
     hands = [[] for _ in range(match.NUM_SEATS)]
     for g, cards in enumerate(self.hands_dealt or []):
       hands[self.table_seat(g)] = [view.card_code(c) for c in sorted(cards)]
     trump = view.parse(self.state).trump
+    play = view.play_record(self.state)
+    for trick in play["tricks"]:
+      for c in trick["cards"]:
+        c["seat"] = self.table_seat(c["seat"])
+      if trick["winner"] is not None:
+        trick["winner"] = self.table_seat(trick["winner"])
+    for d in play["declarations"]:
+      d["seat"] = self.table_seat(d["seat"])
     return {
         "trump": None if trump is None else view.suit_name(trump),
         "hands": hands,
         "moves": self.moves,
+        **play,
+        "shown": sorted(self.table_seat(g) for g in self.shown),
+        "flagged": sorted(self.flagged),
     }
 
   def frame(self, seat: Optional[int], reveal: bool = False) -> dict:
@@ -265,6 +293,15 @@ class Deal:
         "flecks": flecks,
         "throw": self.throw.to_json() if self.throw else None,
     }
+
+  def flag(self, seat: int, on: bool = True) -> None:
+    """Table seat `seat` flags the deal to look at later (or takes its flag
+    back). Any time, also once it is over: the deal log keeps flagged
+    deals for good (db.Db.record_deal)."""
+    if on:
+      self.flagged.add(seat)
+    else:
+      self.flagged.discard(seat)
 
   # -- cardthrowup -----------------------------------------------------------
 

@@ -362,6 +362,86 @@ export const STRINGS = {
   colWonBy: {en: 'Won by', de: 'Gewonnen von', it: 'Vinto da'},
   colPoints: {en: 'Pts', de: 'Pkt', it: 'Pti'},
 
+  // The deal log: the flag at the table, the lobby's lists, the deal page.
+  flagDeal: {en: '⚑ Flag deal', de: '⚑ Spiel markieren', it: '⚑ Segna mano'},
+  flagDealOn: {en: '⚑ Flagged', de: '⚑ Markiert', it: '⚑ Segnata'},
+  flagDealHint: {
+    en: 'Flag this deal to look at it later (the lobby lists flagged deals)',
+    de: 'Spiel markieren, um es später anzusehen (die Lobby listet markierte Spiele)',
+    it: 'Segna questa mano per rivederla dopo (la sala elenca le mani segnate)',
+  },
+  dealDetails: {en: 'Deal details', de: 'Spieldetails', it: 'Dettagli mano'},
+  flaggedDeals: {en: 'Flagged deals', de: 'Markierte Spiele', it: 'Mani segnate'},
+  myRecentDeals: {en: 'My recent deals', de: 'Meine letzten Spiele', it: 'Le mie ultime mani'},
+  noFlaggedDeals: {
+    en: 'No flagged deals. Flag one at the table with ⚑.',
+    de: 'Keine markierten Spiele. Am Tisch mit ⚑ markieren.',
+    it: 'Nessuna mano segnata. Segnala al tavolo con ⚑.',
+  },
+  noDeals: {en: 'No deals yet.', de: 'Noch keine Spiele.', it: 'Ancora nessuna mano.'},
+  dealNotFound: {
+    en: 'This deal is not in the log.',
+    de: 'Dieses Spiel ist nicht im Protokoll.',
+    it: 'Questa mano non è nel registro.',
+  },
+  dealTitle: {
+    en: '{table} · set {set} · deal {n}',
+    de: '{table} · Satz {set} · Spiel {n}',
+    it: '{table} · set {set} · mano {n}',
+  },
+  dealShort: {en: 'set {set} · deal {n}', de: 'Satz {set} · Spiel {n}', it: 'set {set} · mano {n}'},
+  dealFlaggedBy: {en: 'Flagged by {names}', de: 'Markiert von {names}', it: 'Segnata da {names}'},
+  dealNeedBefore: {
+    en: 'Before the deal: {a} needed {x}, {b} needed {y}',
+    de: 'Vor dem Spiel: {a} brauchten {x}, {b} brauchten {y}',
+    it: 'Prima della mano: a {a} mancavano {x}, a {b} {y}',
+  },
+  dealHands: {en: 'Hands as dealt', de: 'Karten wie gegeben', it: 'Carte distribuite'},
+  dealBidding: {en: 'Trump and bidding', de: 'Trumpf und Ansagen', it: 'Briscola e dichiarazioni'},
+  dealBidChose: {en: 'Chose', de: 'Wahl', it: 'Scelta'},
+  dealBidChances: {
+    en: 'Success chance of each call',
+    de: 'Erfolgschance jeder Ansage',
+    it: 'Probabilità di successo di ogni chiamata',
+  },
+  dealBidValues: {
+    en: 'Bot: expected points of each bid',
+    de: 'Bot: erwartete Punkte jeder Ansage',
+    it: 'Bot: punti attesi di ogni dichiarazione',
+  },
+  dealFleckChance: {
+    en: 'Chance to win the Normal game: {p}',
+    de: 'Chance, das Normalspiel zu gewinnen: {p}',
+    it: 'Probabilità di vincere il gioco Normal: {p}',
+  },
+  dealNoChance: {
+    en: 'Not in the success table (a hopeless hand, or Jodler and Hermort)',
+    de: 'Nicht in der Erfolgstabelle (aussichtslose Karten, oder Jodler und Hermort)',
+    it: 'Non nella tabella di successo (mano senza speranza, o Jodler e Hermort)',
+  },
+  dealTricks: {en: 'Tricks', de: 'Stiche', it: 'Prese'},
+  dealTrickN: {en: 'Trick {n}', de: 'Stich {n}', it: 'Presa {n}'},
+  dealTrickTaken: {en: '{name} takes {pts}', de: '{name} sticht ({pts})', it: 'prende {name} ({pts})'},
+  dealTrickUnfinished: {en: 'not finished', de: 'nicht fertig', it: 'non finita'},
+  dealNoPlay: {
+    en: 'No card was played.',
+    de: 'Es wurde keine Karte gespielt.',
+    it: 'Nessuna carta giocata.',
+  },
+  dealNoTricksLogged: {
+    en: 'The card play of this deal was logged before tricks were kept.',
+    de: 'Dieses Spiel wurde protokolliert, bevor Stiche gespeichert wurden.',
+    it: 'Questa mano è stata registrata prima che si salvassero le prese.',
+  },
+  dealDealer: {en: 'dealer', de: 'Geber', it: 'mazziere'},
+  dealShowedHand: {
+    en: '{name} showed the hand',
+    de: '{name} hat die Karten gezeigt',
+    it: '{name} ha mostrato le carte',
+  },
+  dealDeclared: {en: '{name}: {points} declared', de: '{name}: {points} angesagt', it: '{name}: accusa {points}'},
+  dealResult: {en: 'Result', de: 'Ergebnis', it: 'Risultato'},
+
   // The card table (gui/games/schnaps).
   playerN: {en: 'Player {n}', de: 'Spieler {n}', it: 'Giocatore {n}'},
   teamOf: {en: '{a} + {b}', de: '{a} + {b}', it: '{a} + {b}'},

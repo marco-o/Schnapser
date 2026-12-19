@@ -462,6 +462,36 @@ class Table:
       raise TableError(str(e)) from e
     self._changed()
 
+  def flag(self, token: Optional[str], on: Any) -> None:
+    """The token's seat flags the current deal to look at later (on), or
+    takes its flag back (off): while it is played, and after it ended until
+    the next one starts. The deal log keeps flagged deals for good and the
+    lobby lists them (db.Db.flagged_deals); /deal/<match>/<number> shows one.
+    """
+    seat = self.seat_of(token)
+    if seat is None:
+      raise Forbidden("you have no seat at this table")
+    if not isinstance(on, bool):
+      raise TableError("flag is true or false")
+    if self.deal is None or self.match is None:
+      raise TableError("no deal to flag")
+    self.deal.flag(seat, on)
+    logged = self.phase in ("deal_over", "match_over") and self.match.deals
+    if logged and self._db is not None:
+      # Already logged: change the logged deal too.
+      self._db.flag_deal(self._match_id, self.match.deals[-1].number,
+                         sorted(self.deal.flagged))
+    self._changed()
+
+  def deal_ref(self) -> Optional[dict]:
+    """Where the current (or last) deal is, or will be, in the deal log:
+    {"match", "number"} (/deal/<match>/<number>); None before a match."""
+    if self.match is None or self.deal is None:
+      return None
+    done = len(self.match.deals)
+    logged = self.phase in ("deal_over", "match_over") and done
+    return {"match": self._match_id, "number": done if logged else done + 1}
+
   def show(self, token: Optional[str]) -> None:
     """The token's seat shows its hand to the two opponents.
 
@@ -740,6 +770,11 @@ class Table:
         "isCreator": self.is_creator(token),
         "seats": [self._seat_json(i, token) for i in range(4)],
         "match": self.match.to_json() if self.match else None,
+        # The deal log's address of this match's deals (/deal/<id>/<n>).
+        "matchId": self._match_id if self._db is not None else None,
+        "dealRef": self.deal_ref() if self._db is not None else None,
+        "flagged": (seat is not None and self.deal is not None
+                    and seat in self.deal.flagged),
         "ratings": self._shown_ratings(),
         "dealer": self.deal.dealer if self.deal else None,
         "toMove": self.deal.to_move() if self.deal else None,
