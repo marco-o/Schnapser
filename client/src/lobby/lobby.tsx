@@ -131,13 +131,14 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
     });
   };
 
-  const create = () =>
+  /** Starts a table; `pro` ("Open table +") hides the deal's score there. */
+  const create = (pro: boolean) =>
     run(async () => {
       const s = sitter();
       if (s === null) return;
       const player = 'account' in s ? s.account.username : s.nickname;
       const title = tableName.trim() || tr('defaultTableName', {player});
-      const {id, token} = await api.create(title, s, seat, lang);
+      const {id, token} = await api.create(title, s, seat, lang, pro);
       setToken(id, token);
       go(`/table/${id}`);
     });
@@ -215,8 +216,16 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
               ))}
             </select>
           </label>
-          <button type="button" className="button" onClick={create}>
+          <button type="button" className="button" onClick={() => create(false)}>
             {tr('startTable')}
+          </button>
+          <button
+            type="button"
+            className="button"
+            title={tr('proHint')}
+            onClick={() => create(true)}
+          >
+            {tr('startTablePro')}
           </button>
         </div>
       </section>
@@ -246,6 +255,11 @@ export function Lobby({go}: {readonly go: (path: string) => void}): JSX.Element 
                     <span className="site-badge" title={tr('tableLanguage')}>
                       {LANG_NAMES[t.lang] ?? t.lang}
                     </span>
+                    {t.pro && (
+                      <span className="site-badge" title={tr('proHint')}>
+                        {tr('proBadge')}
+                      </span>
+                    )}
                     {t.need && t.sets && (
                       <span className="site-muted">
                         {pairNames(lang, 0, t.seats)} {t.need[0]} ({setsText(lang, t.sets[0])}) ·{' '}

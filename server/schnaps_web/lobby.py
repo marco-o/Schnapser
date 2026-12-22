@@ -40,10 +40,12 @@ class Lobby:
       seat: int,
       lang: Optional[str] = None,
       user: Optional[str] = None,
+      pro: Optional[bool] = None,
   ) -> tuple[table_lib.Table, str]:
     """A new table with its creator at `seat`; returns (table, token).
 
     `lang`: the language the table shows (table.LANGS; None: Italian).
+    `pro`: hide the deal's points and tricks until it is over (table.Table).
     `user`: the creator's username when logged in (then `player` is it).
     """
     self._prune()
@@ -60,6 +62,7 @@ class Lobby:
         random.Random(self._rng.random()),
         lang=lang,
         db=self.db,
+        pro=pro,
     )
     token = table.sit(seat, player, creator=True, user=user)
     self.tables[table_id] = table

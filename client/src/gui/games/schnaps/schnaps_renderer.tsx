@@ -132,7 +132,7 @@ function statusText(view: SchnapsView, frame: Frame): string {
 
 /** The trump, the contract and each team's points and tricks. */
 function InfoBox({view}: {readonly view: SchnapsView}): JSX.Element {
-  const {trump, contract} = view;
+  const {trump, contract, score, tricks} = view;
   return (
     <dl className="schnaps-info" aria-label={tr('dealInfo')}>
       <div className="schnaps-info__item">
@@ -158,14 +158,14 @@ function InfoBox({view}: {readonly view: SchnapsView}): JSX.Element {
             : ''}
         </dd>
       </div>
-      {[0, 1].map(team => (
-        <div className="schnaps-info__item" key={team}>
-          <dt>{teamName(team)}</dt>
-          <dd>
-            {tr('ptsTricks', {pts: view.score[team] ?? 0, tricks: view.tricks[team] ?? 0})}
-          </dd>
-        </div>
-      ))}
+      {score !== null &&
+        tricks !== null &&
+        [0, 1].map(team => (
+          <div className="schnaps-info__item" key={team}>
+            <dt>{teamName(team)}</dt>
+            <dd>{tr('ptsTricks', {pts: score[team] ?? 0, tricks: tricks[team] ?? 0})}</dd>
+          </div>
+        ))}
     </dl>
   );
 }
@@ -196,6 +196,9 @@ function SuitIcon({suit}: {readonly suit: Suit}): JSX.Element {
   );
 }
 
+/** The cards dealt: five to each seat. */
+const DECK_SIZE = 20;
+
 /** The trick in play, or the last one, each card before its player. */
 function TrickArea({
   view,
@@ -207,7 +210,10 @@ function TrickArea({
   const last = view.trick.length === 0 ? view.lastTrick : null;
   const showingLast = last !== null;
   // The 20 or 40 that led the trick shown, announced on the felt.
-  const done = (view.tricks[0] ?? 0) + (view.tricks[1] ?? 0);
+  // The finished tricks are the cards neither held nor in the trick in play
+  // (view.tricks may be withheld).
+  const held = view.seats.reduce((n, seat) => n + seat.cards.length, 0);
+  const done = (DECK_SIZE - held - view.trick.length) / PLACES.length;
   const shownTrick = showingLast ? done - 1 : done;
   const announced = view.declarations.find(d => d.trick === shownTrick);
   const plays: readonly SchnapsPlay[] = last === null ? view.trick : last.cards;
@@ -240,7 +246,8 @@ function TrickArea({
   );
 }
 
-/** Backs drawn in the taken pile, at most (one per trick won). */
+/** Backs drawn in the taken pile, at most (one per trick won; always this
+ *  many when the count is withheld). */
 const PILE_BACKS = 3;
 
 /**
@@ -249,7 +256,15 @@ const PILE_BACKS = 3;
  * table, closed by its button, Escape or a press beside it. The server sends
  * only the viewer's own pair's tricks (game/view.py "taken").
  */
-function TakenPile({taken}: {readonly taken: readonly SchnapsTrick[]}): JSX.Element {
+function TakenPile({
+  taken,
+  counted,
+}: {
+  readonly taken: readonly SchnapsTrick[];
+  /** Whether the pile shows how many cards it holds (at a "+" table only
+   *  once the deal is over). */
+  readonly counted: boolean;
+}): JSX.Element {
   const [open, setOpen] = useState(false);
   const pile = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -257,7 +272,8 @@ function TakenPile({taken}: {readonly taken: readonly SchnapsTrick[]}): JSX.Elem
     pile.current?.focus();
   };
   const count = taken.reduce((n, trick) => n + trick.cards.length, 0);
-  const name = tr('takenShow', {n: count});
+  const name = counted ? tr('takenShow', {n: count}) : tr('takenShowPro');
+  const backs = counted ? Math.min(taken.length, PILE_BACKS) : PILE_BACKS;
   return (
     <>
       <button
@@ -272,10 +288,10 @@ function TakenPile({taken}: {readonly taken: readonly SchnapsTrick[]}): JSX.Elem
           setOpen(true);
         }}
       >
-        {taken.slice(0, PILE_BACKS).map((_, i) => (
+        {Array.from({length: backs}, (_, i) => (
           <CardFace key={i} code={null} skin={schnapsSkin(lang)} />
         ))}
-        <span className="schnaps-taken__count">{count}</span>
+        {counted && <span className="schnaps-taken__count">{count}</span>}
       </button>
       {open && <TakenWindow taken={taken} close={close} />}
     </>
@@ -509,7 +525,9 @@ export function SchnapsRenderer({
         ))}
         <TrickArea view={view} bottom={bottom} />
         {/* schnaps-web: unmounted between deals, which also closes its window. */}
-        {view.taken.length > 0 && <TakenPile taken={view.taken} />}
+        {view.taken.length > 0 && (
+          <TakenPile taken={view.taken} counted={view.tricks !== null} />
+        )}
         {/* schnaps-web: the trump choice and the bids sit over the middle of
             the felt (the empty trick), so nothing moves when they come and go. */}
         {calling && (

@@ -132,6 +132,11 @@ export function TablePage({
           </button>
           <h1>{snapshot.name}</h1>
           <span className="site-badge">{phaseLabel(lang, snapshot.phase)}</span>
+          {snapshot.pro && (
+            <span className="site-badge" title={tr('proHint')}>
+              {tr('proBadge')}
+            </span>
+          )}
           {snapshot.reveal && <span className="site-badge">{tr('watchingBadge')}</span>}
           {connection !== 'live' && (
             <span className="site-badge site-badge--warn">{tr('reconnecting')}</span>

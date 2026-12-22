@@ -60,6 +60,8 @@ export interface TableSummary {
   readonly name: string;
   /** The language the table shows, chosen when it was started. */
   readonly lang: Lang;
+  /** Opened with "Open table +": points and tricks show only once a deal is over. */
+  readonly pro?: boolean;
   readonly phase: Phase;
   readonly seats: readonly SeatInfo[];
   readonly need: readonly number[] | null;
@@ -126,6 +128,8 @@ export interface TableSnapshot {
   readonly name: string;
   /** The language the table shows, chosen when it was started. */
   readonly lang: Lang;
+  /** Opened with "Open table +": points and tricks show only once a deal is over. */
+  readonly pro?: boolean;
   readonly phase: Phase;
   readonly you: number | null;
   readonly isCreator: boolean;
@@ -467,12 +471,12 @@ export const api = {
   /** The admin: close any table (for everyone at it). */
   closeTableAsAdmin: (key: string, id: string) =>
     call('DELETE', `/api/admin/tables/${encodeURIComponent(id)}`, undefined, null, key),
-  create: (name: string, who: Sitter, seat: number, lang: Lang) => {
+  create: (name: string, who: Sitter, seat: number, lang: Lang, pro: boolean) => {
     const s = sitter(who);
     return call<{id: string; token: string}>(
       'POST',
       '/api/tables',
-      {...s.body, name, seat, lang},
+      {...s.body, name, seat, lang, pro},
       null,
       s.key,
     );

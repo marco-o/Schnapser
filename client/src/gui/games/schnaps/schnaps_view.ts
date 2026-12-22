@@ -87,8 +87,10 @@ export interface SchnapsView {
   /** schnaps-web: the tricks the viewer's own pair won, in order (empty for
    *  a spectator or from an older server). */
   readonly taken: readonly SchnapsTrick[];
-  readonly score: readonly number[];
-  readonly tricks: readonly number[];
+  /** Each team's card points and tricks; null at an "Open table +" table
+   *  until the deal is over: the players count for themselves. */
+  readonly score: readonly number[] | null;
+  readonly tricks: readonly number[] | null;
   readonly toMove: number | null;
   /** Every 20 or 40 declared so far (empty from an older server). */
   readonly declarations: readonly SchnapsDeclaration[];
@@ -166,6 +168,10 @@ function readIntegers(value: unknown, path: string): number[] {
   return array(value, path, integer);
 }
 
+function readTeamCounts(value: unknown, path: string): number[] | null {
+  return nullable(value, path, readIntegers);
+}
+
 function readDeclarations(view: unknown, path: string): SchnapsDeclaration[] {
   if (typeof view !== 'object' || view === null || !('declarations' in view)) {
     return [];
@@ -211,8 +217,8 @@ export function readSchnapsView(view: unknown): SchnapsView {
       nullable(value, lastPath, readTrick),
     ),
     taken: readTaken(view, path),
-    score: field(view, path, 'score', readIntegers),
-    tricks: field(view, path, 'tricks', readIntegers),
+    score: field(view, path, 'score', readTeamCounts),
+    tricks: field(view, path, 'tricks', readTeamCounts),
     toMove: field(view, path, 'toMove', (value, movePath) =>
       nullable(value, movePath, integer),
     ),

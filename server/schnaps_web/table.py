@@ -140,6 +140,15 @@ def clean_lang(lang: Any) -> str:
   return lang
 
 
+def clean_pro(pro: Any) -> bool:
+  """Whether a table is opened as "Open table +" (None: no)."""
+  if pro is None:
+    return False
+  if not isinstance(pro, bool):
+    raise TableError("pro must be true or false")
+  return pro
+
+
 def clean_chat(text: Any) -> str:
   """A chat line: trimmed, control characters (line breaks too) made spaces,
   not empty and at most CHAT_MAX characters."""
@@ -217,6 +226,8 @@ class Table:
     id: the table id.
     name: its name.
     lang: the language its pages show ("it", "de" or "en").
+    pro: opened with "Open table +": nobody is sent the card points and
+      tricks of the deal until it is over; the players add them up themselves.
     phase: the life-cycle phase.
     seats: the four seats.
     match: the match, None before the first start.
@@ -235,11 +246,13 @@ class Table:
       rng: Optional[random.Random] = None,
       lang: Optional[str] = None,
       db: Any = None,
+      pro: Optional[bool] = None,
   ):
     """`db`: the site's db.Db (users, ratings, the log); None: no ratings."""
     self.id = table_id
     self.name = clean_name(name, "table name")
     self.lang = clean_lang(lang)
+    self.pro = clean_pro(pro)
     self.phase = "open"
     self.seats = [Seat() for _ in range(match_lib.NUM_SEATS)]
     self.match: Optional[match_lib.Match] = None
@@ -718,6 +731,7 @@ class Table:
         "id": self.id,
         "name": self.name,
         "lang": self.lang,
+        "pro": self.pro,
         "phase": self.phase,
         "seats": [self._seat_json(i, None) for i in range(4)],
         "need": list(self.match.need) if self.match else None,
@@ -752,6 +766,16 @@ class Table:
         "account": s.kind == "human" and s.user is not None,
     }
 
+  def _frame(self, seat: Optional[int], reveal: bool) -> Optional[dict]:
+    """The deal as `seat` may see it; a pro table's has no score or tricks
+    until the deal is over."""
+    if self.deal is None:
+      return None
+    frame = self.deal.frame(seat, reveal)
+    if self.pro and not self.deal.is_over:
+      frame["presentation"]["view"].update(score=None, tricks=None)
+    return frame
+
   def snapshot(self, token: Optional[str], reveal: bool = False) -> dict:
     """Everything the holder of `token` (None: a spectator) may see.
 
@@ -766,6 +790,7 @@ class Table:
         "id": self.id,
         "name": self.name,
         "lang": self.lang,
+        "pro": self.pro,
         "phase": self.phase,
         "you": seat,
         "isCreator": self.is_creator(token),
@@ -779,7 +804,7 @@ class Table:
         "ratings": self._shown_ratings(),
         "dealer": self.deal.dealer if self.deal else None,
         "toMove": self.deal.to_move() if self.deal else None,
-        "frame": self.deal.frame(seat, reveal) if self.deal else None,
+        "frame": self._frame(seat, reveal),
         "reveal": reveal,
         "lastResult": self._shown_result(),
         "waiting": self._holding() if self.phase == "deal_over" else [],

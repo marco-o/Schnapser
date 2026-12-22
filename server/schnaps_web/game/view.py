@@ -40,7 +40,9 @@ The view is the record the `schnaps` client renderer reads:
   tricks are never in it.
 - `declarations`: every 20 or 40 declared, in order: `{"seat", "suit",
   "points", "trick"}` (the trick it led, from 0).
-- `score` and `tricks`: the card points and tricks of each team.
+- `score` and `tricks`: the card points and tricks of each team
+  (schnaps-web: table.py sends None for both at an "Open table +" table
+  until the deal is over).
 - `toMove`: the seat to act, or None.
 
 Cards use the client's codes: the suits Herz, Caro, Pik and Kreuz are drawn

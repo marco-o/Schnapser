@@ -123,6 +123,12 @@ say who you are (an account, or a guest nickname), and then:
   number of cards in it. Press it to see your pair's tricks in a window over
   the table; ✕, Escape or a press beside the window closes it. The server
   sends each player only their own pair's tricks, and spectators none.
+- **Tables opened with "Open table +"** (a sort of pro mode, marked
+  "Table +") don't show the card points and tricks of the deal, nor the
+  number on the taken pile, while it is played: the players add them up
+  themselves. They show once the deal is over, until the next one starts;
+  the server sends them to nobody before that. The set's points to go and
+  the result of each deal show as usual.
 - **Three bots: Bologna, Firenze and Verona** (in the code and the docs:
   Basic, Large and 2a). Bologna and Firenze share the bidder and the
   Schnapser, Lomt and Bauern networks. They differ in the Normal-game

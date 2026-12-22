@@ -56,6 +56,13 @@ export const STRINGS = {
     it: 'Lingua del tavolo',
   },
   startTable: {en: 'Start table', de: 'Tisch eröffnen', it: 'Apri tavolo'},
+  startTablePro: {en: 'Start table +', de: 'Tisch eröffnen +', it: 'Apri tavolo +'},
+  proBadge: {en: 'Table +', de: 'Tisch +', it: 'Tavolo +'},
+  proHint: {
+    en: 'Points and tricks show only when the deal is over: count them yourself',
+    de: 'Punkte und Stiche erscheinen erst am Ende des Spiels: selbst mitzählen',
+    it: 'Punti e prese si vedono solo a fine mano: li conti tu',
+  },
   defaultTableName: {en: "{player}'s table", de: 'Tisch von {player}', it: 'Tavolo di {player}'},
   serverUnreachable: {
     en: 'The server is not reachable.',
@@ -484,6 +491,11 @@ export const STRINGS = {
     en: 'Cards your pair has taken: {n}',
     de: 'Karten in euren Stichen: {n}',
     it: 'Carte prese dalla tua coppia: {n}',
+  },
+  takenShowPro: {
+    en: 'Cards your pair has taken',
+    de: 'Karten in euren Stichen',
+    it: 'Carte prese dalla tua coppia',
   },
   takenTitle: {en: "Your pair's tricks", de: 'Eure Stiche', it: 'Le vostre prese'},
   takenBy: {en: 'Won by {name}', de: 'Stich von {name}', it: 'Presa di {name}'},

@@ -344,6 +344,7 @@ def create_app(
         body.get("seat", 0),
         body.get("lang"),
         user,
+        body.get("pro"),
     )
     return {"id": table.id, "token": token}
 
