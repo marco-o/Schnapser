@@ -480,6 +480,14 @@ export const STRINGS = {
     de: 'Letzter Stich: {name}',
     it: 'Ultima presa: {name}',
   },
+  takenShow: {
+    en: 'Cards your pair has taken: {n}',
+    de: 'Karten in euren Stichen: {n}',
+    it: 'Carte prese dalla tua coppia: {n}',
+  },
+  takenTitle: {en: "Your pair's tricks", de: 'Eure Stiche', it: 'Le vostre prese'},
+  takenBy: {en: 'Won by {name}', de: 'Stich von {name}', it: 'Presa di {name}'},
+  takenClose: {en: 'Close', de: 'Schließen', it: 'Chiudi'},
   moves: {en: 'Moves', de: 'Züge', it: 'Mosse'},
   faceDownCard: {en: 'Face-down card', de: 'Verdeckte Karte', it: 'Carta coperta'},
   declareLead: {

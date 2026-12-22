@@ -79,6 +79,33 @@ def test_frames_hide_other_hands(game):
     _random_deal(game, seed % 4, 100 + seed, check=_check_privacy)
 
 
+def test_each_pair_sees_only_its_own_taken_tricks(game):
+  some = 0
+
+  def check(d):
+    nonlocal some
+    tricks = [
+        t for t in d.log()["tricks"] if t["winner"] is not None
+    ]
+    assert d.frame(None)["presentation"]["view"]["taken"] == []
+    assert d.frame(None, reveal=True)["presentation"]["view"]["taken"] == []
+    for seat in range(4):
+      taken = d.frame(seat)["presentation"]["view"]["taken"]
+      # The log counts table seats, the frame game seats.
+      got = [[c["card"] for c in t["cards"]] for t in taken]
+      assert got == [
+          [c["card"] for c in t["cards"]]
+          for t in tricks
+          if t["winner"] % 2 == seat % 2
+      ]
+      assert all(t["winner"] % 2 == d.game_seat(seat) % 2 for t in taken)
+      some += len(taken)
+
+  for seed in range(6):
+    check(_random_deal(game, seed % 4, 200 + seed, check=check))
+  assert some > 0
+
+
 def test_moves_out_of_turn_or_illegal_are_refused(game):
   d = deal_lib.Deal(game, 0, random.Random(1))
   mover = d.to_move()

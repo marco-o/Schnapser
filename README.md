@@ -118,6 +118,11 @@ say who you are (an account, or a guest nickname), and then:
 - **20 and 40:** a declaration shows on the green table over the trick it
   leads ("Anna: 40 ♥ Herz"), and next to the player's name for the rest of
   the deal.
+- **Cards taken:** once your pair has won a trick, a small face-down pile
+  lies beside your hand (beside your partner's on a narrow screen) with the
+  number of cards in it. Press it to see your pair's tricks in a window over
+  the table; ✕, Escape or a press beside the window closes it. The server
+  sends each player only their own pair's tricks, and spectators none.
 - **Three bots: Bologna, Firenze and Verona** (in the code and the docs:
   Basic, Large and 2a). Bologna and Firenze share the bidder and the
   Schnapser, Lomt and Bauern networks. They differ in the Normal-game

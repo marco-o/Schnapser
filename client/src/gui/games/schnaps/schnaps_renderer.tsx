@@ -23,7 +23,7 @@
 // `seatLabels` (nicknames) instead of "Player N", and shows its text in the
 // table's language (i18n/strings.ts; the language comes from LangContext).
 
-import type {JSX} from 'react';
+import {type JSX, useEffect, useRef, useState} from 'react';
 
 import {useLang} from '../../../i18n/lang.tsx';
 import {
@@ -51,6 +51,7 @@ import type {Frame, Presentation} from '../../table_types.ts';
 import {
   type SchnapsDeclaration,
   type SchnapsPlay,
+  type SchnapsTrick,
   type SchnapsView,
   readSchnapsView,
   schnapsSkin,
@@ -239,6 +240,107 @@ function TrickArea({
   );
 }
 
+/** Backs drawn in the taken pile, at most (one per trick won). */
+const PILE_BACKS = 3;
+
+/**
+ * schnaps-web: the tricks the viewer's pair has won, as a face-down pile
+ * beside the viewer's hand. Pressing it lays them open in a window over the
+ * table, closed by its button, Escape or a press beside it. The server sends
+ * only the viewer's own pair's tricks (game/view.py "taken").
+ */
+function TakenPile({taken}: {readonly taken: readonly SchnapsTrick[]}): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const pile = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    pile.current?.focus();
+  };
+  const count = taken.reduce((n, trick) => n + trick.cards.length, 0);
+  const name = tr('takenShow', {n: count});
+  return (
+    <>
+      <button
+        ref={pile}
+        type="button"
+        className="schnaps-taken"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={name}
+        title={name}
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        {taken.slice(0, PILE_BACKS).map((_, i) => (
+          <CardFace key={i} code={null} skin={schnapsSkin(lang)} />
+        ))}
+        <span className="schnaps-taken__count">{count}</span>
+      </button>
+      {open && <TakenWindow taken={taken} close={close} />}
+    </>
+  );
+}
+
+/** The window over the table with the pair's tricks, face up. */
+function TakenWindow({
+  taken,
+  close,
+}: {
+  readonly taken: readonly SchnapsTrick[];
+  readonly close: () => void;
+}): JSX.Element {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeButton.current?.focus({preventScroll: true});
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [close]);
+  return (
+    <div
+      className="schnaps-overlay"
+      onClick={event => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section className="schnaps-window" role="dialog" aria-label={tr('takenTitle')}>
+        <header className="schnaps-window__header">
+          <h3>{tr('takenTitle')}</h3>
+          <button
+            ref={closeButton}
+            type="button"
+            className="button button--small"
+            aria-label={tr('takenClose')}
+            title={tr('takenClose')}
+            onClick={close}
+          >
+            ✕
+          </button>
+        </header>
+        <ol className="schnaps-window__tricks">
+          {taken.map(trick => (
+            <li key={trick.cards.map(play => play.card).join()}>
+              <p>{tr('takenBy', {name: seatName(trick.winner)})}</p>
+              <div className="schnaps-window__cards">
+                {trick.cards.map(play => (
+                  <CardFace key={play.card} code={play.card} skin={schnapsSkin(lang)} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
 /** One seat's hand at its place, marked while it is that seat's turn. */
 function SeatArea({
   view,
@@ -406,6 +508,8 @@ export function SchnapsRenderer({
           />
         ))}
         <TrickArea view={view} bottom={bottom} />
+        {/* schnaps-web: unmounted between deals, which also closes its window. */}
+        {view.taken.length > 0 && <TakenPile taken={view.taken} />}
         {/* schnaps-web: the trump choice and the bids sit over the middle of
             the felt (the empty trick), so nothing moves when they come and go. */}
         {calling && (

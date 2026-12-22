@@ -295,6 +295,143 @@
 }
 
 /*
+  schnaps-web: the tricks the viewer's pair has won: a face-down pile left of
+  the viewer's hand, and the window over the table that lays them open.
+*/
+.schnaps-taken {
+  position: relative;
+  grid-column: 1;
+  grid-row: 4;
+  align-self: end;
+  justify-self: end;
+  display: grid;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+}
+
+/* One back per trick (up to three), each a little off the one below. */
+.schnaps-taken > .playing-card {
+  grid-area: 1 / 1;
+  box-shadow: 0 1px 3px var(--color-shadow);
+}
+
+.schnaps-taken > .playing-card:nth-child(2) {
+  transform: translate(-4px, -3px) rotate(-3deg);
+}
+
+.schnaps-taken > .playing-card:nth-child(3) {
+  transform: translate(-8px, -6px) rotate(2deg);
+}
+
+.schnaps-taken:hover {
+  transform: translateY(-3px);
+}
+
+.schnaps-taken:focus-visible {
+  outline: 3px solid var(--color-felt-text);
+  outline-offset: 3px;
+}
+
+.schnaps-taken__count {
+  position: absolute;
+  right: -8px;
+  bottom: -6px;
+  min-width: 22px;
+  box-sizing: border-box;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 1px 3px var(--color-shadow);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The open window lies over everything on the felt, also over the bars and
+   banners that float on it on a phone (site.css). */
+.schnaps:has(.schnaps-overlay) {
+  position: relative;
+  z-index: 7;
+}
+
+.schnaps-overlay {
+  position: absolute;
+  z-index: 7;
+  inset: 0;
+  display: grid;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* In the middle of the felt, but always on screen when the felt is taller. */
+.schnaps-window {
+  position: sticky;
+  top: 8px;
+  bottom: 8px;
+  place-self: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: min(100%, calc(100dvh - 16px));
+  overflow: auto;
+  padding: 12px 16px 16px;
+  border-radius: var(--radius);
+  background: var(--color-surface-raised);
+  box-shadow: 0 8px 32px var(--color-shadow);
+  color: var(--color-text);
+}
+
+.schnaps-window__header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.schnaps-window__header h3 {
+  margin: 0;
+  font-size: 1em;
+}
+
+.schnaps-window__tricks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schnaps-window__tricks p {
+  margin: 0 0 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.schnaps-window__cards {
+  display: flex;
+  gap: 4px;
+}
+
+.schnaps .schnaps-window .playing-card {
+  width: 54px;
+  height: 87px;
+}
+
+/* One column: the hand fills its row, so the pile sits beside the partner. */
+@container (width < 520px) {
+  .schnaps-taken {
+    grid-area: top;
+  }
+}
+
+/*
   schnaps-web: a phone held sideways (landscape, at most 500 px tall). The
   felt fills the screen under the page header and everything on it scales
   with --u, one unit per CSS pixel at 640 x 360 (the felt is then 640 x 328
@@ -480,6 +617,27 @@
   .schnaps-announce {
     z-index: 2;
     font-size: calc(13 * var(--u));
+  }
+
+  .schnaps-taken {
+    grid-row: 3;
+    /* Room for the count, which sticks out on the hand's side. */
+    margin-right: 8px;
+    margin-bottom: calc(8 * var(--u));
+  }
+
+  .schnaps-window {
+    padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u));
+  }
+
+  .schnaps-window__tricks {
+    gap: calc(8 * var(--u)) calc(18 * var(--u));
+    margin-top: calc(4 * var(--u));
+  }
+
+  .schnaps .schnaps-window .playing-card {
+    width: calc(42 * var(--u));
+    height: calc(67 * var(--u));
   }
 
   /* The call buttons over the middle of the felt, clear of your hand. */

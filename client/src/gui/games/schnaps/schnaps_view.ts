@@ -67,6 +67,12 @@ export interface SchnapsBid {
   readonly bid: string;
 }
 
+/** A finished trick and the seat that won it. */
+export interface SchnapsTrick {
+  readonly cards: readonly SchnapsPlay[];
+  readonly winner: number;
+}
+
 /** The stage of the deal. */
 export type SchnapsPhase = 'deal' | 'trump' | 'bidding' | 'play' | 'terminal';
 
@@ -77,10 +83,10 @@ export interface SchnapsView {
   readonly trump: Suit | null;
   readonly contract: SchnapsContract | null;
   readonly trick: readonly SchnapsPlay[];
-  readonly lastTrick: {
-    readonly cards: readonly SchnapsPlay[];
-    readonly winner: number;
-  } | null;
+  readonly lastTrick: SchnapsTrick | null;
+  /** schnaps-web: the tricks the viewer's own pair won, in order (empty for
+   *  a spectator or from an older server). */
+  readonly taken: readonly SchnapsTrick[];
   readonly score: readonly number[];
   readonly tricks: readonly number[];
   readonly toMove: number | null;
@@ -118,6 +124,22 @@ function readPlays(value: unknown, path: string): SchnapsPlay[] {
     seat: field(play, playPath, 'seat', integer),
     card: field(play, playPath, 'card', string),
   }));
+}
+
+function readTrick(value: unknown, path: string): SchnapsTrick {
+  return {
+    cards: field(value, path, 'cards', readPlays),
+    winner: field(value, path, 'winner', integer),
+  };
+}
+
+function readTaken(view: unknown, path: string): SchnapsTrick[] {
+  if (typeof view !== 'object' || view === null || !('taken' in view)) {
+    return [];
+  }
+  return field(view, path, 'taken', (value, listPath) =>
+    array(value, listPath, readTrick),
+  );
 }
 
 function readSeat(value: unknown, path: string): SchnapsSeat {
@@ -186,11 +208,9 @@ export function readSchnapsView(view: unknown): SchnapsView {
     ),
     trick: field(view, path, 'trick', readPlays),
     lastTrick: field(view, path, 'lastTrick', (value, lastPath) =>
-      nullable(value, lastPath, (last, p) => ({
-        cards: field(last, p, 'cards', readPlays),
-        winner: field(last, p, 'winner', integer),
-      })),
+      nullable(value, lastPath, readTrick),
     ),
+    taken: readTaken(view, path),
     score: field(view, path, 'score', readIntegers),
     tricks: field(view, path, 'tricks', readIntegers),
     toMove: field(view, path, 'toMove', (value, movePath) =>

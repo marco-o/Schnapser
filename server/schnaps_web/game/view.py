@@ -35,6 +35,9 @@ The view is the record the `schnaps` client renderer reads:
 - `contract`: `{"name", "declarer", "flecks"}` once bidding starts, else None.
 - `trick`: the cards of the trick in play, each `{"seat", "card"}`.
 - `lastTrick`: `{"cards", "winner"}` for the last finished trick, or None.
+- `taken`: schnaps-web: the finished tricks the viewer's own pair won, in
+  order, each like `lastTrick`; empty for a spectator. The other pair's
+  tricks are never in it.
 - `declarations`: every 20 or 40 declared, in order: `{"seat", "suit",
   "points", "trick"}` (the trick it led, from 0).
 - `score` and `tricks`: the card points and tricks of each team.
@@ -209,20 +212,20 @@ def _trick_winner(
   return trick[best][0]
 
 
-def _last_trick(state: pyspiel.State, parsed: _Parsed) -> Json:
-  """The last finished trick and its winner, or None before the first."""
+def _finished_tricks(state: pyspiel.State, parsed: _Parsed) -> list[Json]:
+  """Every finished trick, in order: {"cards": [{"seat", "card"}], "winner"}."""
   plays = _plays(state)
-  finished = len(plays) // _NUM_SEATS
-  if finished == 0:
-    return None
-  trick = plays[(finished - 1) * _NUM_SEATS : finished * _NUM_SEATS]
   # Lomt is played without trump.
   lomt = parsed.contract is not None and parsed.contract[0] == "Lomt"
   trump = None if lomt else parsed.trump
-  return {
-      "cards": [{"seat": seat, "card": card_code(card)} for seat, card in trick],
-      "winner": _trick_winner(trick, trump),
-  }
+  tricks: list[Json] = []
+  for end in range(_NUM_SEATS, len(plays) + 1, _NUM_SEATS):
+    trick = plays[end - _NUM_SEATS : end]
+    tricks.append({
+        "cards": [{"seat": int(s), "card": card_code(c)} for s, c in trick],
+        "winner": int(_trick_winner(trick, trump)),
+    })
+  return tricks
 
 
 def _declarations(state: pyspiel.State, parsed: _Parsed) -> list[Json]:
@@ -309,8 +312,8 @@ def present(
       partnership, never to the partner or a spectator.
 
   Returns:
-    The view (module doc), plus schnaps-web's "bids" (_bids), "throw" and
-    "shown".
+    The view (module doc), plus schnaps-web's "bids" (_bids), "taken",
+    "throw" and "shown".
   """
   if throw is not None:
     out = present(state, viewer, reveal=True)
@@ -340,6 +343,12 @@ def present(
     name, declarer, flecks = parsed.contract
     contract_view = {"name": name, "declarer": declarer, "flecks": flecks}
   player = state.current_player()
+  finished = _finished_tricks(state, parsed)
+  # schnaps-web: only the viewer's own pair's tricks leave the server.
+  taken = [
+      trick for trick in finished
+      if viewer is not None and trick["winner"] % 2 == viewer % 2
+  ]
   return {
       "seats": seats,
       "phase": _PHASES[parsed.phase],
@@ -351,7 +360,8 @@ def present(
           {"seat": seat, "card": card_code(card)}
           for seat, card in parsed.trick
       ],
-      "lastTrick": _last_trick(state, parsed),
+      "lastTrick": finished[-1] if finished else None,
+      "taken": taken,
       "declarations": _declarations(state, parsed),
       "bids": _bids(state),
       "score": list(parsed.score),
