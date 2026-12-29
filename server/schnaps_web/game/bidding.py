@@ -104,10 +104,10 @@ sure when the hand holds none of it, or its As and
   * 4 cards: only the Zehn is out, and it falls under the As.
 A Lomt needs all four suits sure; a Bauern also 3 or more trumps, so that
 the trumps draw everyone else's. With the declarer leading these are exactly
-the hands no deal beats. In a Bauern the Caller leads, whoever declares, so
-from another seat the hand can still lose to a ruff in the first trick
-(double dummy, about 1 deal in 10 for the Caller's opponents); it counts as
-sure all the same.
+the hands no deal beats. In a Bauern the Caller leads, whoever declares:
+when the Caller is an opponent of the declarer a ruff in the first trick can
+still beat the hand (double dummy, about 1 deal in 10), so only the Caller's
+and its partner's Bauern counts as sure, and the others keep the tables.
 
 Simplifications: the estimate is myopic (it ignores later calls and flecks
 by the others), and the contract networks never saw overcalls or flecks in
@@ -1035,6 +1035,8 @@ def aufgelegt(info: Mapping[str, jax.Array], contract: int) -> jax.Array:
     trump = jnp.asarray(info["trump"], jnp.int32)
     suit = jnp.clip(trump, 0, game.NUM_SUITS - 1)
     sure = sure & (trump >= 0) & (n[jnp.arange(b), suit] >= 3)
+    # The Caller (seat 0) leads: not sure when it is an opponent.
+    sure = sure & (jnp.asarray(info["seat"], jnp.int32) % 2 == 0)
   return sure
 
 

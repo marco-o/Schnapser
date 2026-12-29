@@ -46,18 +46,22 @@ def _hands(rows):
     ],
 )
 def test_the_listed_hands(cards, lomt, bauern):
-  assert success.aufgelegt("Lomt", cards, 0) == lomt
-  assert success.aufgelegt("Bauern", cards, 0) == bauern
-  assert not success.aufgelegt("Schnapser", cards, 0)
+  assert success.aufgelegt("Lomt", cards, 0, 0) == lomt
+  assert success.aufgelegt("Bauern", cards, 0, 0) == bauern
+  assert not success.aufgelegt("Schnapser", cards, 0, 0)
 
 
 def test_bidding_and_the_button_agree_on_every_hand():
   rows = list(itertools.combinations(range(20), 5))
-  for trump in (0, 2):
-    info = {"hand": _hands(rows), "trump": jnp.full(len(rows), trump, jnp.int32)}
+  for seat, trump in enumerate((0, 2, 1, 3)):
+    info = {
+        "hand": _hands(rows),
+        "trump": jnp.full(len(rows), trump, jnp.int32),
+        "seat": jnp.full(len(rows), seat, jnp.int32),
+    }
     for contract, name in ((G.LOMT, "Lomt"), (G.BAUERN, "Bauern")):
       got = np.asarray(bidding.aufgelegt(info, contract))
-      want = [success.aufgelegt(name, cards, trump) for cards in rows]
+      want = [success.aufgelegt(name, cards, trump, seat) for cards in rows]
       np.testing.assert_array_equal(got, want)
 
 
@@ -68,7 +72,7 @@ def test_no_deal_beats_a_sure_hand_that_leads(name, contract):
   rng = random.Random(0)
   rules = oracle.Rules(trump=0, contract=contract, declarer=0)
   for cards in itertools.combinations(range(20), 5):
-    if not success.aufgelegt(name, cards, 0):
+    if not success.aufgelegt(name, cards, 0, 0):
       continue
     for _ in range(5):
       rest = [c for c in range(20) if c not in cards]
@@ -120,6 +124,14 @@ def test_calling_a_sure_hand_is_worth_the_full_stake():
   assert float(est.p_success[0, bidding.call_action(G.SCHNAPSER)]) < 1.0
 
 
+@pytest.mark.parametrize("seat", [1, 3])
+def test_a_bauern_against_the_caller_keeps_the_tables(seat):
+  info, legal = _bid_state(_cards([A, Z, U], [A], [A]))
+  est = _estimate(dict(info, seat=jnp.full_like(info["seat"], seat)), legal)
+  assert float(est.p_success[0, bidding.call_action(G.BAUERN)]) < 1.0
+  assert float(est.p_success[0, bidding.call_action(G.LOMT)]) == 1.0
+
+
 def test_a_hand_with_a_gap_keeps_its_estimate():
   est = _estimate(*_bid_state(_cards([A, K, O], [A, Z])))
   for contract in (G.LOMT, G.BAUERN):
@@ -143,5 +155,5 @@ def test_the_bid_button_shows_a_sure_hand_as_certain():
   cards = _cards([A, Z, U], [A], [A])
   for seat in range(4):
     assert success.chance("Lomt", cards, 0, seat) == 1.0
-    assert success.chance("Bauern", cards, 0, seat) == 1.0
+    assert (success.chance("Bauern", cards, 0, seat) == 1.0) == (seat in (0, 2))
   assert success.chance("Bauern", cards, 1, 0) != 1.0  # one trump only
