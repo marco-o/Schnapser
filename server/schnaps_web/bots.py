@@ -143,11 +143,18 @@ class NeuralBot:
       carry = policy.init_carry(params, 1, seats, key)
       out = policy.evaluate(params, carry, step, key)
       logits = jnp.where(legal, out.logits, -jnp.inf)
-      values = out.aux.get("bid_value", jnp.full((1, legal.shape[-1]), -jnp.inf))
+      none = jnp.full((1, legal.shape[-1]), -jnp.inf)
+
+      def per_bid(name):
+        v = out.aux.get(name, none)
+        return jnp.where(legal[0], v[0], -jnp.inf).astype(jnp.float32)
+
       return (
           jnp.argmax(logits, axis=-1)[0],
           normal_chance(info, legal, out),
-          jnp.where(legal[0], values[0], -jnp.inf).astype(jnp.float32),
+          per_bid("bid_value"),
+          per_bid("bid_success"),
+          per_bid("bid_win"),
       )
 
     def normal_chance(info, legal, out):
@@ -191,8 +198,10 @@ class NeuralBot:
     self.choose(state, state.current_player(), (31, 31))
 
   def _run(self, state: pyspiel.State, seat: int, set_need):
-    """(the move the model picks, its normal_chance, the bid values f32[39],
-    -inf off the legal bids) for game seat `seat`."""
+    """(the move the model picks, its normal_chance, and per bid f32[39],
+    -inf off the legal bids: the values (expected points), our pair's
+    chance of winning the contract (calls only) and of winning the set
+    after the bid (with the set known)) for game seat `seat`."""
     np = self._np
     history = state.history()
     if len(history) > _MAX_HISTORY:
@@ -202,8 +211,9 @@ class NeuralBot:
     known = set_need is not None
     need = np.asarray(set_need if known else (0, 0), np.int32)
     with self._lock:
-      action, chance, values = self._decide(padded, len(history), seat, need, known)
-    return int(action), float(chance), np.asarray(values)
+      action, chance, *per_bid = self._decide(
+          padded, len(history), seat, need, known)
+    return int(action), float(chance), *(np.asarray(v) for v in per_bid)
 
   def choose(self, state: pyspiel.State, seat: int, set_need=None) -> int:
     return self.choose_explained(state, seat, set_need)[0]
@@ -213,15 +223,24 @@ class NeuralBot:
   ) -> tuple[int, Optional[dict]]:
     """(the move, why): when bidding, why = {"values": {action id: the
     expected points for the bidder's pair of each bid it could make
-    (bidding.estimate, after the hard rules)}}; else None. The deal log
-    keeps it (table.py)."""
+    (bidding.estimate, after the hard rules)}, "success": {call: our pair's
+    chance of winning that contract}, "win": {action id: our pair's chance
+    of winning the set after that bid (bidding.SetAwareRule.win_value; only
+    with the set known)}}, each left out when empty; else None. The deal
+    log keeps it (table.py)."""
     np = self._np
-    action, _, values = self._run(state, seat, set_need)
+    action, _, values, success, win = self._run(state, seat, set_need)
     if action not in state.legal_actions():
       raise ValueError(f"the {self.label} player chose an illegal move {action}")
-    finite = {int(a): round(float(v), 3) for a, v in enumerate(values)
+
+    def finite(xs):
+      return {int(a): round(float(v), 3) for a, v in enumerate(xs)
               if np.isfinite(v)}
-    return action, ({"values": finite} if finite else None)
+
+    why = {k: d for k, d in (("values", finite(values)),
+                             ("success", finite(success)),
+                             ("win", finite(win))) if d}
+    return action, (why if "values" in why else None)
 
   def normal_chance(
       self, state: pyspiel.State, seat: int, set_need=None
@@ -230,7 +249,7 @@ class NeuralBot:
     as this bot would judge it with that seat's hand; None when Fleck is not
     a first fleck in a Normal game (or the model makes no bid estimate).
     The table shows it on a human's Fleck button."""
-    _, chance, _ = self._run(state, seat, set_need)
+    _, chance, *_ = self._run(state, seat, set_need)
     return chance if chance >= 0 else None
 
 

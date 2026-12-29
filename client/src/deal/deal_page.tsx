@@ -148,6 +148,16 @@ export function DealPage({
             {trump ? ` · ${tr('trumpSuit', {suit: suitName(lang, trump)})}` : ''}
           </p>
           {deal.needBefore && (
+            <p className="site-muted" title={tr('dealSetChanceBeforeHint')}>
+              {tr('dealSetChanceBefore', {
+                a: pair(0),
+                p: percent(setWin(deal.needBefore[0] ?? 31, deal.needBefore[1] ?? 31)),
+                b: pair(1),
+                q: percent(setWin(deal.needBefore[1] ?? 31, deal.needBefore[0] ?? 31)),
+              })}
+            </p>
+          )}
+          {deal.needBefore && (
             <p className="site-muted">
               {tr('dealNeedBefore', {
                 a: pair(0),
@@ -228,6 +238,7 @@ function BidRow({
   const tr = (key: Key, params?: Params) => t(lang, key, params);
   const chances = Object.entries(m.chances ?? {});
   const values = Object.entries(m.why?.values ?? {});
+  // The set-winning chances are those of the bot's pair: shown as is.
   return (
     <tr>
       <td>{n}</td>
@@ -249,12 +260,29 @@ function BidRow({
         )}
       </td>
       <td>
-        {values.map(([bid, v]) => (
-          <span key={bid} className="site-deal__odd" data-chosen={bid === m.text ? 'true' : undefined}>
-            {bidText(lang, bid)} {v >= 0 ? '+' : '−'}
-            {Math.abs(v).toFixed(2)}
-          </span>
-        ))}
+        {values.map(([bid, v]) => {
+          const success = m.why?.success?.[bid];
+          const win = m.why?.win?.[bid];
+          return (
+            <span
+              key={bid}
+              className="site-deal__bot"
+              data-chosen={bid === m.text ? 'true' : undefined}
+            >
+              <span className="site-deal__bid">{bidText(lang, bid)}</span>
+              <span>
+                {v >= 0 ? '+' : '−'}
+                {Math.abs(v).toFixed(2)}
+              </span>
+              <span title={tr('dealContractChanceHint')}>
+                {success === undefined ? '' : percent(success)}
+              </span>
+              <span title={tr('dealSetChanceHint')}>
+                {win === undefined ? '' : tr('dealSetChance', {p: percent(win)})}
+              </span>
+            </span>
+          );
+        })}
       </td>
     </tr>
   );
@@ -320,6 +348,20 @@ function Tricks({
       })}
     </ol>
   );
+}
+
+/**
+ * The chance a pair needing `a` points wins the set against one needing
+ * `b`: p(a, b) = 1 / (1 + exp(-k (b - a) / (a + b)^g)), the function the
+ * bots bid with (server game/bidding.py, set_win_smooth, SET_WIN_K and
+ * SET_WIN_G, fitted to 621 sets played on the site). Keep them the same.
+ */
+const SET_WIN_K = 0.42;
+const SET_WIN_G = 0.32;
+function setWin(a: number, b: number): number {
+  if (a <= 0) return b <= 0 ? 0.5 : 1;
+  if (b <= 0) return 0;
+  return 1 / (1 + Math.exp((-SET_WIN_K * (b - a)) / Math.pow(a + b, SET_WIN_G)));
 }
 
 /** 0.43 -> "43%". */

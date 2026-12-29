@@ -172,7 +172,7 @@ class Deal:
     if why:
       move["why"] = {
           k: ({view.action_text(self.state, a): v for a, v in w.items()}
-              if k == "values" else w)
+              if isinstance(w, dict) else w)
           for k, w in why.items()
       }
     legal = self.state.legal_actions()

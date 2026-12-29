@@ -691,3 +691,20 @@ body {
   margin: 0 0 6px;
   font-size: 1em;
 }
+
+/* A bot's line per bid: the bid, its expected points, the contract chance
+   and the set chance, in columns. */
+.site-deal__bot {
+  display: grid;
+  grid-template-columns: 6.5em 4em 3.5em auto;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.site-deal__bot[data-chosen='true'] {
+  font-weight: 700;
+}
+
+.site-deal__bot[data-chosen='true'] .site-deal__bid {
+  text-decoration: underline;
+}
