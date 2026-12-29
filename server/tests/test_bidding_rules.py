@@ -175,9 +175,10 @@ def test_the_smooth_set_win_function():
   np.testing.assert_allclose(inner + inner.T, 1.0, atol=1e-12)
   assert np.all((inner > 0) & (inner < 1))
   assert np.all(w[0, 1:] == 1) and np.all(w[1:, 0] == 0)
-  # It smooths the recursion over the site's deal points.
-  rec = bidding.set_win_table(bidding.SITE_DEAL_POINTS)
-  assert np.abs(inner - rec[1:, 1:]).max() < 0.05
+  # The fitted curve (SET_WIN_K, SET_WIN_G): a few of its values.
+  assert w[20, 31] == pytest.approx(0.79, abs=0.01)
+  assert w[9, 12] == pytest.approx(0.62, abs=0.01)
+  assert w[31, 20] == pytest.approx(0.21, abs=0.01)
   # Fewer points needed is better, against any score of the other pair.
   assert np.all(np.diff(inner, axis=0) < 0) and np.all(np.diff(inner, axis=1) > 0)
 

@@ -432,17 +432,18 @@ def set_win_table(deal_points=None, set_points: int = SET_POINTS) -> np.ndarray:
   return w
 
 
-#: The points of the deals played on the site (data/db/schnaps.db, 11 sets,
-#: 130 deals with people at the table, read 2026-12-29), k: count. More
-#: contracts are played (and won) there than among the bots (DEAL_POINTS).
-SITE_DEAL_POINTS = {1: 30, 2: 25, 3: 37, 6: 16, 9: 12, 12: 6, 18: 2, 24: 2}
-#: The set-win function's parameters (set_win_smooth): the least-squares fit
-#: of its form to set_win_table(SITE_DEAL_POINTS), max error 0.046. Fitted
-#: directly to the 130 site states with SET_WIN_G fixed, k is 0.50 (95%
-#: interval 0.22 to 0.82 counting the deals as independent; with only 11
-#: sets the true interval is wider): too few sets to beat the recursion.
-SET_WIN_K = 0.680
-SET_WIN_G = 0.537
+#: The set-win function's parameters (set_win_smooth): the maximum-likelihood
+#: fit to the positions of 621 sets played with people at the table (7,713
+#: deals, 2026-11-28 to 2026-12-29): the state before each deal against
+#: who won the set. Log-loss 4,319 against 5,346 for a flat 0.5, and 4,363
+#: for set_win_table (every deal a coin flip). Resampled by set, k and g
+#: each vary widely (0.19 to 0.82, 0.08 to 0.53) but together, so the curve
+#: is far better pinned down; banded predictions match within ~3 points.
+#: The leader wins more often than the coin-flip recursion says (0.79
+#: against 0.71 at 20 to go against 31), partly because the leading pair is
+#: usually the stronger one.
+SET_WIN_K = 0.42
+SET_WIN_G = 0.32
 
 
 def set_win_smooth(
@@ -497,8 +498,9 @@ class SetAwareRule:
       DEAL_POINTS.
   So a contract lost when the other pair needs few points counts as the set
   lost, and a long shot is called only when it really is the best chance.
-  W is set_win_smooth (table="smooth", fitted to the site's deals) or
-  set_win_table (table="recursion", the bots' deal points).
+  W is set_win_smooth (table="smooth", fitted to the sets played on the
+  site) or set_win_table (table="recursion", every deal a coin flip with
+  the bots' deal points).
 
   A free fleck is expected (free_fleck): when our pair calls a contract
   worth at least the points it still needs, the other pair loses nothing
