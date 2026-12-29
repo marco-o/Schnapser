@@ -441,9 +441,30 @@ export const STRINGS = {
     it: 'Probabilità di successo di ogni chiamata',
   },
   dealBidValues: {
-    en: 'Bot: expected points of each bid',
-    de: 'Bot: erwartete Punkte jeder Ansage',
-    it: 'Bot: punti attesi di ogni dichiarazione',
+    en: 'Bot: each bid’s expected points · contract won · set won',
+    de: 'Bot: je Ansage erwartete Punkte · Spiel gewonnen · Satz gewonnen',
+    it: 'Bot: per dichiarazione punti attesi · gioco vinto · set vinto',
+  },
+  dealContractChanceHint: {
+    en: 'The bot’s chance that its pair wins this contract',
+    de: 'Die Chance des Bots, dass sein Paar dieses Spiel gewinnt',
+    it: 'La probabilità, per il bot, che la sua coppia vinca questo gioco',
+  },
+  dealSetChance: {en: 'set {p}', de: 'Satz {p}', it: 'set {p}'},
+  dealSetChanceHint: {
+    en: 'The bot’s chance that its pair wins the set after this bid (what it bids by)',
+    de: 'Die Chance des Bots, dass sein Paar nach dieser Ansage den Satz gewinnt (danach sagt er an)',
+    it: 'La probabilità, per il bot, che la sua coppia vinca il set dopo questa dichiarazione (è il suo criterio)',
+  },
+  dealSetChanceBefore: {
+    en: 'Chance to win the set before the deal: {a} {p}, {b} {q}',
+    de: 'Chance auf den Satz vor dem Spiel: {a} {p}, {b} {q}',
+    it: 'Probabilità di vincere il set prima della mano: {a} {p}, {b} {q}',
+  },
+  dealSetChanceBeforeHint: {
+    en: 'From the points each pair still needed, with the function the bots bid by',
+    de: 'Aus den Punkten, die jedes Paar noch brauchte, mit der Funktion, nach der die Bots ansagen',
+    it: 'Dai punti che mancavano a ogni coppia, con la funzione con cui dichiarano i bot',
   },
   dealFleckChance: {
     en: 'Chance to win the Normal game: {p}',

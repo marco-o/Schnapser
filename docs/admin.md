@@ -98,6 +98,10 @@ not its set ends, with:
 - for a human's Fleck in a Normal game, the bots' estimate of their pair
   winning it.
 
+- for each bot bid also the bot's chance that its pair wins each
+  contract, and wins the set after each bid (the set-win function the bots
+  bid by, `game/bidding.py`); the deal page also shows each pair's chance
+  of winning the set before the deal,
 - for every bid, the success chance of each contract the bidder could
   call (from `success_table.json`, what a human's buttons show),
 - the tricks: the cards in order, who took each, the 20s and 40s,

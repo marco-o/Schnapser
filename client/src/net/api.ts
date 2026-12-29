@@ -214,7 +214,13 @@ export interface LoggedMove {
   readonly text: string;
   readonly by: string;
   /** A bot's bid: the expected points for its pair of each bid it could make. */
-  readonly why?: {readonly values?: Readonly<Record<string, number>>};
+  readonly why?: {
+    readonly values?: Readonly<Record<string, number>>;
+    /** Each call: the bot's chance its pair wins that contract. */
+    readonly success?: Readonly<Record<string, number>>;
+    /** Each bid: the bot's chance its pair wins the set after it. */
+    readonly win?: Readonly<Record<string, number>>;
+  };
   /** The success chance of each contract the mover could call (null: no table). */
   readonly chances?: Readonly<Record<string, number | null>>;
   /** The chance to win the Normal game the Fleck button showed. */

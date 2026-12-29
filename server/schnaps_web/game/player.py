@@ -263,6 +263,17 @@ class SchnapsPlayerPolicy(types.Policy):
     value = _select(is_bid, bid_value, routed.value)
     aux = dict(routed.aux)
     aux["bid_value"] = jnp.where(is_bid[:, None], est.value, -jnp.inf)
+    # For the deal log (bots.NeuralBot.choose_explained): our pair's chance
+    # of winning each bid's contract, and of winning the set after each bid
+    # (the rule's win_value, bidding.set_win_smooth), where the set is known.
+    q = jnp.where(est.my_side_declares, est.p_success, 1.0 - est.p_success)
+    aux["bid_success"] = jnp.where(
+        is_bid[:, None] & legal & (est.stake > 0), q, -jnp.inf)
+    win_value = getattr(self.rule, "win_value", None)
+    if win_value is not None:
+      aux["bid_win"] = jnp.where(
+          is_bid[:, None] & legal & ctx.set.known[:, None], win_value(ctx),
+          -jnp.inf)
     return types.PolicyOutput(logits=logits, value=value, aux=aux)
 
 
