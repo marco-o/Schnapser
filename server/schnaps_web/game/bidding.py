@@ -432,6 +432,46 @@ def set_win_table(deal_points=None, set_points: int = SET_POINTS) -> np.ndarray:
   return w
 
 
+#: The points of the deals played on the site (data/db/schnaps.db, 11 sets,
+#: 130 deals with people at the table, read 2026-12-29), k: count. More
+#: contracts are played (and won) there than among the bots (DEAL_POINTS).
+SITE_DEAL_POINTS = {1: 30, 2: 25, 3: 37, 6: 16, 9: 12, 12: 6, 18: 2, 24: 2}
+#: The set-win function's parameters (set_win_smooth): the least-squares fit
+#: of its form to set_win_table(SITE_DEAL_POINTS), max error 0.046. Fitted
+#: directly to the 130 site states with SET_WIN_G fixed, k is 0.41 (95%
+#: interval 0.18 to 0.66): too few sets to do better than the recursion.
+SET_WIN_K = 0.680
+SET_WIN_G = 0.537
+
+
+def set_win_smooth(
+    k: float = SET_WIN_K, g: float = SET_WIN_G, set_points: int = SET_POINTS
+) -> np.ndarray:
+  """W[a, b]: a smooth chance that a pair needing a points wins the set.
+
+  p(a, b) = 1 / (1 + exp(-k (b - a) / (a + b)^g)) for a, b > 0: always
+  strictly between 0 and 1, p(a, a) = 0.5 and p(a, b) + p(b, a) = 1. As
+  set_win_table, W[0, b] = 1 and W[a, 0] = 0 (the set is decided), and
+  W[0, 0] = 0.5 is never used.
+
+  Args:
+    k: the slope.
+    g: how much a point counts less when both pairs still need many.
+    set_points: the set's length.
+
+  Returns:
+    f64[set_points + 1, set_points + 1].
+  """
+  n = set_points
+  a, b = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij")
+  with np.errstate(divide="ignore", invalid="ignore"):
+    w = 1.0 / (1.0 + np.exp(-k * (b - a) / np.power(np.maximum(a + b, 1), g)))
+  w[0, 1:] = 1.0
+  w[1:, 0] = 0.0
+  w[0, 0] = 0.5
+  return w
+
+
 #: The Normal game's estimate v after the other pair flecked is judged as
 #: REFLECK_SHIFT + REFLECK_SCALE * v per single deal (SetAwareRule): the
 #: least-squares line of the outcome per single deal against v >= 0 at the
@@ -456,6 +496,14 @@ class SetAwareRule:
       DEAL_POINTS.
   So a contract lost when the other pair needs few points counts as the set
   lost, and a long shot is called only when it really is the best chance.
+  W is set_win_smooth (table="smooth", fitted to the site's deals) or
+  set_win_table (table="recursion", the bots' deal points).
+
+  A free fleck is expected (free_fleck): when our pair calls a contract
+  worth at least the points it still needs, the other pair loses nothing
+  more by flecking it (we win the set either way), so it will, and the
+  call is judged at double the stake. A Lomt called needing 9 or less
+  risks 18, not 9.
   value="points" keeps the rule of 2026-11-14: a contract won is worth
   min(stake, our_need), one lost costs min(stake, their_need), and a Normal
   game's value is clipped to [-their_need, our_need]. Without the set
@@ -492,18 +540,26 @@ class SetAwareRule:
       value: str = "win",
       refleck_shift: float = REFLECK_SHIFT,
       refleck_scale: float = REFLECK_SCALE,
+      table: str = "smooth",
+      free_fleck: bool = True,
   ):
     if value not in ("win", "points"):
       raise ValueError(
           f"set_aware value must be 'win' or 'points', got {value!r}"
       )
+    if table not in ("smooth", "recursion"):
+      raise ValueError(
+          f"set_aware table must be 'smooth' or 'recursion', got {table!r}"
+      )
+    self.table = table
+    self.free_fleck = bool(free_fleck)
     self.fleck_sure = float(fleck_sure)
     self.normal_fleck_min = float(normal_fleck_min)
     self.margin = float(margin)
     self.value = value
     self.refleck_shift = float(refleck_shift)
     self.refleck_scale = float(refleck_scale)
-    self._table = set_win_table()
+    self._table = set_win_smooth() if table == "smooth" else set_win_table()
     self._normal = _normal_shares(DEAL_POINTS)
 
   def kwargs(self) -> dict[str, Any]:
@@ -514,7 +570,27 @@ class SetAwareRule:
         "value": self.value,
         "refleck_shift": self.refleck_shift,
         "refleck_scale": self.refleck_scale,
+        "table": self.table,
+        "free_fleck": self.free_fleck,
     }
+
+  def stake(self, ctx: BidContext) -> jax.Array:
+    """f32[B, 39]: each bid's stake, doubled on our calls that the other
+    pair may fleck for free (class doc)."""
+    est, s = ctx.estimates, ctx.set
+    if not self.free_fleck:
+      return est.stake
+    acts = jnp.arange(NUM_ACTIONS)
+    calls = (acts >= call_action(game.SCHNAPSER)) & (
+        acts <= call_action(game.BAUERN)
+    )
+    free = (
+        s.known[:, None]
+        & est.my_side_declares
+        & calls
+        & (s.our_need.astype(jnp.float32)[:, None] <= est.stake)
+    )
+    return jnp.where(free, 2.0 * est.stake, est.stake)
 
   def normal_per_deal(self, info, v_pass: jax.Array) -> jax.Array:
     """f32[B]: the Normal game's estimate per single deal, as the fleck
@@ -539,7 +615,7 @@ class SetAwareRule:
     def w(our_after, their_after):
       return table[jnp.clip(our_after, 0, n), jnp.clip(their_after, 0, n)]
 
-    stake = jnp.rint(jnp.nan_to_num(est.stake)).astype(jnp.int32)
+    stake = jnp.rint(jnp.nan_to_num(self.stake(ctx))).astype(jnp.int32)
     contract = q * w(our - stake, their) + (1.0 - q) * w(our, their - stake)
     # The Normal game: its doubling per fleck, and the chance p of winning
     # it that gives the estimate V with the shares of 1, 2 and 3 points.
@@ -562,7 +638,7 @@ class SetAwareRule:
     acts = jnp.arange(NUM_ACTIONS)
     our = s.our_need.astype(jnp.float32)[:, None]
     their = s.their_need.astype(jnp.float32)[:, None]
-    stake = est.stake
+    stake = self.stake(ctx)
     # Our side's chance of winning each bid's contract.
     q = jnp.where(est.my_side_declares, est.p_success, 1.0 - est.p_success)
     if self.value == "win":

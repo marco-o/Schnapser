@@ -1,5 +1,6 @@
 """schnaps_web.game.bidding.allowed_bids: the bots' hard bidding rules."""
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -165,3 +166,77 @@ def test_the_bots_rule_never_flecks_back_on_a_middling_normal_game():
   for single in (0.5, 1.5, 2.5):
     got = float(rule.normal_per_deal(info, jnp.asarray([2.0 * single]))[0])
     assert got < rule.normal_fleck_min
+
+
+def test_the_smooth_set_win_function():
+  w = bidding.set_win_smooth()
+  inner = w[1:, 1:]
+  np.testing.assert_allclose(np.diag(inner), 0.5)
+  np.testing.assert_allclose(inner + inner.T, 1.0, atol=1e-12)
+  assert np.all((inner > 0) & (inner < 1))
+  assert np.all(w[0, 1:] == 1) and np.all(w[1:, 0] == 0)
+  # It smooths the recursion over the site's deal points.
+  rec = bidding.set_win_table(bidding.SITE_DEAL_POINTS)
+  assert np.abs(inner - rec[1:, 1:]).max() < 0.05
+  # Fewer points needed is better, against any score of the other pair.
+  assert np.all(np.diff(inner, axis=0) < 0) and np.all(np.diff(inner, axis=1) > 0)
+
+
+def _call_ctx(our_need, their_need, q_lomt):
+  """A first bid: pass on the Normal game (worth 0) or call a Lomt that our
+  side makes with chance q_lomt."""
+  nan = jnp.nan
+  value = np.full((1, bidding.NUM_ACTIONS), -np.inf, np.float32)
+  stake = np.zeros((1, bidding.NUM_ACTIONS), np.float32)
+  p = np.full((1, bidding.NUM_ACTIONS), nan, np.float32)
+  mine = np.zeros((1, bidding.NUM_ACTIONS), bool)
+  value[0, PASS] = 0.0
+  value[0, LOMT] = 9.0 * (2 * q_lomt - 1)
+  stake[0, LOMT] = 9.0
+  p[0, LOMT] = q_lomt
+  mine[0, PASS] = mine[0, LOMT] = True
+  est = bidding.BidEstimates(
+      jnp.asarray(value), jnp.asarray(stake), jnp.asarray(p), jnp.asarray(mine)
+  )
+  info = {
+      "seat": jnp.asarray([0], jnp.int32),
+      "flecks": jnp.asarray([0], jnp.int32),
+      "last_actor": jnp.asarray([0], jnp.int32),
+  }
+  return bidding.BidContext(
+      info=info,
+      legal=_legal(PASS, LOMT),
+      estimates=est,
+      set=bidding.SetContext(
+          known=jnp.asarray([True]),
+          our_need=jnp.asarray([our_need], jnp.int32),
+          their_need=jnp.asarray([their_need], jnp.int32),
+      ),
+  )
+
+
+def test_a_call_the_other_pair_may_fleck_for_free_risks_double():
+  rule = bidding.make_rule("set_aware")
+  naive = bidding.make_rule("set_aware", {"free_fleck": False})
+  assert rule.kwargs()["free_fleck"] and rule.kwargs()["table"] == "smooth"
+  w = bidding.set_win_smooth()
+  ctx = _call_ctx(our_need=9, their_need=20, q_lomt=0.6)
+  got = float(rule.win_value(ctx)[0, LOMT])
+  assert got == pytest.approx(0.6 + 0.4 * w[9, 2], abs=1e-6)  # loses 18
+  assert float(naive.win_value(ctx)[0, LOMT]) == pytest.approx(0.6 + 0.4 * w[9, 11], abs=1e-6)
+  # Needing more than the Lomt is worth, nobody flecks for free.
+  ctx = _call_ctx(our_need=12, their_need=20, q_lomt=0.6)
+  assert float(rule.win_value(ctx)[0, LOMT]) == pytest.approx(
+      float(naive.win_value(ctx)[0, LOMT]), abs=1e-6
+  )
+
+
+def test_the_expected_free_fleck_can_turn_a_call_into_a_pass():
+  rule = bidding.make_rule("set_aware")
+  naive = bidding.make_rule("set_aware", {"free_fleck": False})
+  key = jax.random.key(0)
+  # 9 to go against 12: the Lomt at 50% wins the set or (flecked) hands them
+  # 18 and the set; passing keeps a fair Normal game.
+  ctx = _call_ctx(our_need=9, their_need=12, q_lomt=0.5)
+  assert int(naive.choose(ctx, key)[0]) == LOMT
+  assert int(rule.choose(ctx, key)[0]) == PASS
