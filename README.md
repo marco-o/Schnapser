@@ -156,6 +156,12 @@ say who you are (an account, or a guest nickname), and then:
 - **Never a Lomt without an As** (nor a Bauern without the trump As):
   whatever the declarer leads, whoever holds that suit's As must beat it,
   so the first trick is lost.
+- **An "aufgelegt" (sure) Lomt or Bauern counts as 100%**, for the bots and
+  on the bid button, whatever the tables say. In every suit held the hand
+  has the As and either nothing missing above its lowest card, or the Zehn
+  too (AZ plus any smaller cards), or 4 cards. A Bauern also needs at
+  least 3 trumps. (In a Bauern the Caller leads the first trick, so from
+  another seat an early ruff can still beat such a hand now and then.)
 - **Never a fleck against a Lomt or a Bauern**, unless it can't cost the
   set (the declarer's pair needs 9 or less against a Lomt, 12 or less
   against a Bauern). Against a Bauern a bot also flecks with 3 trumps, or

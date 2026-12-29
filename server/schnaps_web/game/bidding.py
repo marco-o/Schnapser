@@ -94,6 +94,21 @@ the hand) a shift added to the logit of the bidder's chance of making its
 own Lomt, after the played-results blend. The declarer naming trump itself
 shifts nothing (its own choice says nothing more about the other hands).
 
+Aufgelegt (sure) hands. A Lomt or Bauern hand that takes every trick by
+itself (`aufgelegt`) is worth the full stake to its declarer: `estimate`
+sets the chance to 1 for calling it and for passing or flecking on the
+bidder's own contract, whatever the network and the tables say. A suit is
+sure when the hand holds none of it, or its As and
+  * every card above each card held (A, AZ, AZK, ...), or
+  * the Zehn: As and Zehn draw the at most 2 others from AZx on, or
+  * 4 cards: only the Zehn is out, and it falls under the As.
+A Lomt needs all four suits sure; a Bauern also 3 or more trumps, so that
+the trumps draw everyone else's. With the declarer leading these are exactly
+the hands no deal beats. In a Bauern the Caller leads, whoever declares, so
+from another seat the hand can still lose to a ruff in the first trick
+(double dummy, about 1 deal in 10 for the Caller's opponents); it counts as
+sure all the same.
+
 Simplifications: the estimate is myopic (it ignores later calls and flecks
 by the others), and the contract networks never saw overcalls or flecks in
 training, so such states are outside what they learned.
@@ -917,6 +932,33 @@ def _lomt_trump_adjust(v, info, table, points):
   return jnp.where(shift != 0.0, v + 2.0 * points * (q - p), v)
 
 
+def aufgelegt(info: Mapping[str, jax.Array], contract: int) -> jax.Array:
+  """bool[B]: whether the bidder's hand is a sure `contract` (module doc).
+
+  As schnaps-web's success.aufgelegt.
+
+  Args:
+    info: the bidders' InfoStates, leaves [B, ...].
+    contract: LOMT or BAUERN; any other contract is never sure.
+
+  Returns:
+    bool[B].
+  """
+  hand = jnp.asarray(info["hand"], jnp.bool_)
+  b = hand.shape[0]
+  if contract not in (game.LOMT, game.BAUERN):
+    return jnp.zeros((b,), jnp.bool_)
+  suits = hand.reshape(b, game.NUM_SUITS, game.NUM_RANKS)
+  n = suits.sum(axis=-1)
+  has_as, has_zehn = suits[..., game.NUM_RANKS - 1], suits[..., ZEHN]
+  sure = ((n == 0) | (has_as & ((n == 1) | has_zehn | (n >= 4)))).all(axis=-1)
+  if contract == game.BAUERN:
+    trump = jnp.asarray(info["trump"], jnp.int32)
+    suit = jnp.clip(trump, 0, game.NUM_SUITS - 1)
+    sure = sure & (trump >= 0) & (n[jnp.arange(b), suit] >= 3)
+  return sure
+
+
 def played_results(
     table: PlayedTable, info: Mapping[str, jax.Array], contract: int
 ) -> tuple[jax.Array, jax.Array]:
@@ -1021,6 +1063,9 @@ def estimate(
         _lomt_trump_adjust(v_pass, info, lomt_trump, jnp.maximum(s_pass, 1e-9)),
         v_pass,
     )
+  for c in (game.LOMT, game.BAUERN):
+    own_sure = (contract == c) & (declarer == seat) & aufgelegt(info, c)
+    v_pass = jnp.where(own_sure, s_pass, v_pass)
   value = value.at[:, PASS].set(v_pass)
   stake = stake.at[:, PASS].set(s_pass)
   mine = mine.at[:, PASS].set(m_pass)
@@ -1037,6 +1082,7 @@ def estimate(
       v_c = _toward_played(v_c, points[c], *results[c], prior)
     if c == game.LOMT and lomt_trump is not None:
       v_c = _lomt_trump_adjust(v_c, info, lomt_trump, points[c])
+    v_c = jnp.where(aufgelegt(info, c), points[c], v_c)
     value = value.at[:, a].set(v_c)
     stake = stake.at[:, a].set(points[c])
     mine = mine.at[:, a].set(True)

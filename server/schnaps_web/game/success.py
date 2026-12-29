@@ -5,6 +5,8 @@ hand class and declarer game seat, the chance the declarer's pair makes the
 contract. Classes follow open_spiel's envs/schnaps_forced.py: the hand's
 four suit rank masks (bit r = rank r, Unter..As), trump first for Schnapser
 and Bauern, the other suits in descending order.
+
+An aufgelegt (sure) Lomt or Bauern hand has chance 1, whatever the table says.
 """
 
 import functools
@@ -38,6 +40,20 @@ def class_key(cards: Sequence[int], trump: Optional[int], trump_marked: bool) ->
   return ",".join(str(m) for m in key)
 
 
+def aufgelegt(contract: str, cards: Sequence[int], trump: Optional[int]) -> bool:
+  """Whether the hand is a sure Lomt or Bauern (bidding.py, "Aufgelegt")."""
+  if contract not in ("Lomt", "Bauern"):
+    return False
+  suits = [[c % _NUM_RANKS for c in cards if c // _NUM_RANKS == s] for s in range(4)]
+  if contract == "Bauern" and (trump is None or len(suits[trump]) < 3):
+    return False
+  as_, zehn = _NUM_RANKS - 1, _NUM_RANKS - 2
+  return all(
+      not r or (as_ in r and (len(r) == 1 or zehn in r or len(r) >= 4))
+      for r in suits
+  )
+
+
 def chance(
     contract: str, cards: Sequence[int], trump: Optional[int], seat: int
 ) -> Optional[float]:
@@ -49,5 +65,7 @@ def chance(
   entry = _table().get(contract)
   if entry is None or len(cards) != 5:
     return None
+  if aufgelegt(contract, cards, trump):
+    return 1.0
   row = entry["chance"].get(class_key(cards, trump, entry["trumpMarked"]))
   return None if row is None else row[seat]
