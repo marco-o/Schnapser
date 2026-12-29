@@ -155,6 +155,21 @@ _NOT_FLAGGED = "coalesce(json_array_length(entry, '$.flagged'), 0) = 0"
 SETTING_DEFAULTS = {"show_ratings": True}
 
 
+def _deal_summary(e: dict) -> dict:
+  """A logged deal's line in a list (Db.deal_list, Db.set_deals)."""
+  return {
+      "match": e.get("match"),
+      "number": e.get("number"),
+      "set_number": e.get("set_number"),
+      "time": e.get("time"),
+      "table": e.get("table"),
+      "players": [p.get("name") for p in e.get("players") or []],
+      **{k: e.get(k) for k in
+         ("contract", "declarer", "flecks", "winner", "points", "need_after")},
+      "flagged": e.get("flagged") or [],
+  }
+
+
 class AccountError(ValueError):
   """A registration or login the database refuses."""
 
@@ -597,21 +612,65 @@ class Db:
     sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
     with self._lock:
       rows = self._conn.execute(sql, (*args, limit, offset)).fetchall()
+    return [_deal_summary(json.loads(r["entry"])) for r in rows]
+
+  def set_list(self, limit: int = 50, flagged: bool = False,
+               offset: int = 0) -> list[dict]:
+    """The logged deals grouped by set (match and set number), the set
+    with the newest deal first, at most `limit` (1..MAX_LISTED_DEALS) after
+    skipping `offset`: {"match", "set_number", "table", "first" and "last"
+    (the times of its first and last logged deal), "deals" (how many are
+    logged; the oldest set may have lost some to the log's limit),
+    "players" (names by seat, at its last deal), "need" (each pair's points
+    still needed after its last deal), "winner" (the pair that won it, or
+    None while unfinished), "flagged" (how many of its deals are flagged)}.
+    `flagged`: only sets with a flagged deal."""
+    limit = max(1, min(int(limit), MAX_LISTED_DEALS))
+    offset = max(0, int(offset))
+    sql = (
+        "SELECT match, json_extract(entry, '$.set_number') AS set_number,"
+        " MAX(id) AS last_id, MIN(time) AS first, MAX(time) AS last,"
+        " COUNT(*) AS deals,"
+        " SUM(NOT " + _NOT_FLAGGED + ") AS flagged"
+        " FROM deals GROUP BY match, set_number")
+    if flagged:
+      sql += " HAVING flagged > 0"
+    sql += " ORDER BY last_id DESC LIMIT ? OFFSET ?"
+    with self._lock:
+      groups = self._conn.execute(sql, (limit, offset)).fetchall()
+      lasts = {
+          r["id"]: json.loads(r["entry"]) for r in self._conn.execute(
+              "SELECT id, entry FROM deals WHERE id IN (%s)"
+              % ",".join("?" * len(groups)), [g["last_id"] for g in groups])
+      } if groups else {}
     out = []
-    for r in rows:
-      e = json.loads(r["entry"])
+    for g in groups:
+      e = lasts.get(g["last_id"], {})
+      need = e.get("need_after") or [None, None]
+      winner = next((p for p in (0, 1)
+                     if need[p] is not None and need[p] <= 0), None)
       out.append({
-          "match": e.get("match"),
-          "number": e.get("number"),
-          "set_number": e.get("set_number"),
-          "time": e.get("time"),
+          "match": g["match"],
+          "set_number": g["set_number"],
           "table": e.get("table"),
+          "first": g["first"],
+          "last": g["last"],
+          "deals": g["deals"],
           "players": [p.get("name") for p in e.get("players") or []],
-          **{k: e.get(k) for k in
-             ("contract", "declarer", "flecks", "winner", "points")},
-          "flagged": e.get("flagged") or [],
+          "need": need,
+          "winner": winner,
+          "flagged": g["flagged"],
       })
     return out
+
+  def set_deals(self, match: str, set_number: int) -> list[dict]:
+    """Every logged deal of a set, in play order, as deal_list summaries."""
+    with self._lock:
+      rows = self._conn.execute(
+          "SELECT entry FROM deals WHERE match = ?"
+          " AND json_extract(entry, '$.set_number') = ? ORDER BY id",
+          (match, set_number)).fetchall()
+    return [_deal_summary(json.loads(r["entry"])) for r in rows]
 
   def deals(self, limit: int = 20, contract: Optional[str] = None,
             table: Optional[str] = None) -> list[dict]:

@@ -106,8 +106,9 @@ not its set ends, with:
 **On the site (admin only):** every deal has a page,
 `/deal/<match>/<number>`, with the hands as dealt, every bid next to the
 chances behind it, and the tricks. Logged in as admin, the lobby shows the
-**Deal log**, 50 deals a page (newest first, buttons for older ones), all
-of them or only the flagged ones; at the table, the numbers in the score
+**Deal log** by set: 50 sets a page (newest first, buttons for older ones),
+all of them or only those with a flagged deal (⚑ on the line). Click a set
+and its deals show in a table at its right, each opening the deal's page; at the table, the numbers in the score
 sheet and "Deal details" in the result open a deal's page. Any seated
 player can press **⚑ Flag deal** in the table header to mark the deal
 being played (or the one just ended, until the next starts) for the admin

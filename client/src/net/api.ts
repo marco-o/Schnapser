@@ -179,8 +179,30 @@ export interface DealSummary extends DealRef {
   readonly flecks: number;
   readonly winner: number;
   readonly points: number;
+  /** Each pair's points still needed after the deal. */
+  readonly need_after?: readonly number[];
   /** The table seats that flagged it. */
   readonly flagged: readonly number[];
+}
+
+/** A set in the deal log (GET /api/deal-sets; db.Db.set_list). */
+export interface DealSetSummary {
+  readonly match: string;
+  readonly set_number: number;
+  readonly table: string | null;
+  /** The times of its first and last logged deal. */
+  readonly first: string;
+  readonly last: string;
+  /** How many of its deals are logged. */
+  readonly deals: number;
+  /** The names by seat at its last deal. */
+  readonly players: readonly string[];
+  /** Each pair's points still needed after its last deal. */
+  readonly need: ReadonlyArray<number | null>;
+  /** The pair that won it, null while unfinished. */
+  readonly winner: number | null;
+  /** How many of its deals are flagged. */
+  readonly flagged: number;
 }
 
 /** One move of a logged deal (server deal.Deal.apply). */
@@ -432,6 +454,28 @@ export const api = {
       key,
     );
   },
+  /** The admin: the deal log by set, newest first, `limit` after skipping
+   *  `offset` (only sets with a flagged deal with `flagged`). */
+  dealSets: (key: string, flagged: boolean, offset: number, limit = 50) => {
+    const q = new URLSearchParams({limit: String(limit), offset: String(offset)});
+    if (flagged) q.set('flagged', '1');
+    return call<{sets: DealSetSummary[]; more: boolean}>(
+      'GET',
+      `/api/deal-sets?${q.toString()}`,
+      undefined,
+      null,
+      key,
+    );
+  },
+  /** The admin: every logged deal of one set, in order. */
+  dealSet: (key: string, match: string, set: number) =>
+    call<DealSummary[]>(
+      'GET',
+      `/api/deal-sets/${encodeURIComponent(match)}/${set}`,
+      undefined,
+      null,
+      key,
+    ),
   /** The admin: one whole logged deal. */
   deal: (ref: DealRef, key: string | null) =>
     call<LoggedDeal>(

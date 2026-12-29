@@ -228,6 +228,40 @@ def test_the_admin_flags_a_deal_and_reads_it(tmp_path):
     c.post(f"/api/tables/{tid}/flag", json={"on": False}, headers={"X-Seat-Token": g})
     assert c.get("/api/deals?flagged=1", headers=akey).json()["deals"] == []
     assert c.get(f"/api/deals/{ref['match']}/1", headers=akey).json()["flagged"] == []
+    sets = c.get("/api/deal-sets", headers=akey).json()
+    assert sets["more"] is False and [(x["match"], x["set_number"]) for x in sets["sets"]] == [
+        (ref["match"], 1)]
+    assert [x["number"] for x in c.get(
+        f"/api/deal-sets/{ref['match']}/1", headers=akey).json()] == [1]
+    assert c.get("/api/deal-sets", headers=gkey).status_code == 403
+    assert c.get(f"/api/deal-sets/{ref['match']}/1", headers=gkey).status_code == 403
     page = c.get("/api/deals?limit=1", headers=akey).json()
     assert len(page["deals"]) == 1 and page["more"] is False
     assert c.get(f"/api/deals/{ref['match']}/7", headers=akey).status_code == 404
+
+
+def test_the_log_groups_deals_by_set():
+  db = db_lib.Db()
+  players = [{"name": n, "kind": "human", "bot": None} for n in "ABCD"]
+  # Match m1: set 1 (deals 1-3, won by pair 1), set 2 (deal 4, unfinished);
+  # then match m2, set 1 (deal 1, flagged).
+  for match, number, set_number, need, flagged in [
+      ("m1", 1, 1, [31, 22], []), ("m1", 2, 1, [19, 22], [2]),
+      ("m1", 3, 1, [19, -3], []), ("m1", 4, 2, [28, 31], []),
+      ("m2", 1, 1, [31, 25], [0, 1])]:
+    db.record_deal({"match": match, "number": number, "set_number": set_number,
+                    "table": "T" + match, "players": players, "need_after": need,
+                    "flagged": flagged, "contract": "Normal", "points": 3})
+  sets = db.set_list()
+  assert [(s["match"], s["set_number"], s["deals"], s["flagged"], s["winner"])
+          for s in sets] == [("m2", 1, 1, 1, None), ("m1", 2, 1, 0, None),
+                             ("m1", 1, 3, 1, 1)]
+  assert sets[2]["need"] == [19, -3] and sets[2]["table"] == "Tm1"
+  assert sets[2]["players"] == list("ABCD")
+  assert [s["match"] for s in db.set_list(flagged=True)] == ["m2", "m1"]
+  assert [(s["match"], s["set_number"]) for s in db.set_list(limit=1, offset=1)] == [
+      ("m1", 2)]
+  assert [d["number"] for d in db.set_deals("m1", 1)] == [1, 2, 3]
+  assert db.set_deals("m1", 1)[1]["flagged"] == [2]
+  assert db.set_deals("m1", 1)[2]["need_after"] == [19, -3]
+  assert db.set_deals("m3", 1) == []
