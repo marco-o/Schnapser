@@ -29,6 +29,11 @@ device's key in X-User-Key):
   GET    /api/deals?flagged=1&limit=<n>&offset=<k>   (admin) logged deals,
                                             newest first, as summaries
                                             (Db.deal_list): {deals, more}
+  GET    /api/deal-sets?flagged=1&limit=<n>&offset=<k>   (admin) the logged
+                                            deals grouped by set, newest
+                                            first (Db.set_list): {sets, more}
+  GET    /api/deal-sets/{match}/{set}       (admin) a set's logged deals, in
+                                            order (Db.set_deals)
   GET    /api/deals/{match}/{number}        (admin) one logged deal, whole
                                             (the page /deal/<match>/<number>)
   GET    /api/bots                          the bot catalog
@@ -504,6 +509,19 @@ def _add_deals(app: fastapi.FastAPI, db: db_lib.Db) -> None:
     # One more than asked: whether there is a next page.
     found = db.deal_list(limit + 1, flagged=flagged, player=player, offset=offset)
     return {"deals": found[:limit], "more": len(found) > limit}
+
+  @app.get("/api/deal-sets")
+  async def deal_sets(flagged: bool = False, limit: int = 50, offset: int = 0,
+                      x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
+    found = db.set_list(limit + 1, flagged=flagged, offset=offset)
+    return {"sets": found[:limit], "more": len(found) > limit}
+
+  @app.get("/api/deal-sets/{match}/{set_number}")
+  async def deal_set(match: str, set_number: int,
+                     x_user_key: Optional[str] = fastapi.Header(None)):
+    only_admin(x_user_key)
+    return db.set_deals(match, set_number)
 
   @app.get("/api/deals/{match}/{number}")
   async def deal(match: str, number: int,

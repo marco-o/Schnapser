@@ -651,3 +651,43 @@ body {
   background: #c62828;
   color: #fff;
 }
+
+/* The admin's deal log: sets on the left, the chosen set's deals on the
+   right. The card is wider than the lobby's column where the screen allows. */
+.site-deallog {
+  width: min(1280px, calc(100vw - 32px));
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.site-deallog__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .site-deallog__split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.site-deallog__set {
+  cursor: pointer;
+}
+
+.site-deallog__set:hover,
+.site-deallog__set:focus-visible {
+  background: color-mix(in srgb, var(--color-border) 40%, transparent);
+}
+
+.site-deallog__set[data-selected='true'] {
+  background: color-mix(in srgb, #1565c0 16%, transparent);
+}
+
+.site-deallog__deals h3 {
+  margin: 0 0 6px;
+  font-size: 1em;
+}
