@@ -438,8 +438,9 @@ def set_win_table(deal_points=None, set_points: int = SET_POINTS) -> np.ndarray:
 SITE_DEAL_POINTS = {1: 30, 2: 25, 3: 37, 6: 16, 9: 12, 12: 6, 18: 2, 24: 2}
 #: The set-win function's parameters (set_win_smooth): the least-squares fit
 #: of its form to set_win_table(SITE_DEAL_POINTS), max error 0.046. Fitted
-#: directly to the 130 site states with SET_WIN_G fixed, k is 0.41 (95%
-#: interval 0.18 to 0.66): too few sets to do better than the recursion.
+#: directly to the 130 site states with SET_WIN_G fixed, k is 0.50 (95%
+#: interval 0.22 to 0.82 counting the deals as independent; with only 11
+#: sets the true interval is wider): too few sets to beat the recursion.
 SET_WIN_K = 0.680
 SET_WIN_G = 0.537
 
